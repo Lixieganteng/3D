@@ -1,3 +1,4 @@
+
 name: Build Chibi 3D Character Preview
 
 on:
@@ -12,16 +13,15 @@ jobs:
     timeout-minutes: 30
 
     steps:
-      - name: Checkout repository
+      - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup Node.js
+      - name: Setup Node
         uses: actions/setup-node@v4
         with:
           node-version: 20
 
-      - name: Create project files
-        shell: bash
+      - name: Create project
         run: |
           mkdir -p project/src project/out
 
@@ -56,7 +56,7 @@ jobs:
 
           function Ball({position, scale, color}) {
             return (
-              <mesh position={position} scale={scale} castShadow receiveShadow>
+              <mesh position={position} scale={scale} castShadow>
                 <sphereGeometry args={[1, 32, 24]} />
                 <meshStandardMaterial color={color} roughness={0.72} />
               </mesh>
@@ -79,14 +79,10 @@ jobs:
                   <cylinderGeometry args={[radius, radius, direction.length(), 24]} />
                   <meshStandardMaterial color={color} roughness={0.8} />
                 </mesh>
-                <mesh position={[0, direction.length() / 2, 0]} castShadow>
-                  <sphereGeometry args={[radius, 20, 16]} />
-                  <meshStandardMaterial color={color} />
-                </mesh>
-                <mesh position={[0, -direction.length() / 2, 0]} castShadow>
-                  <sphereGeometry args={[radius, 20, 16]} />
-                  <meshStandardMaterial color={color} />
-                </mesh>
+                <Ball position={[0, direction.length() / 2, 0]}
+                  scale={[radius, radius, radius]} color={color} />
+                <Ball position={[0, -direction.length() / 2, 0]}
+                  scale={[radius, radius, radius]} color={color} />
               </group>
             );
           }
@@ -94,142 +90,70 @@ jobs:
           function Character() {
             return (
               <group position={[0, -1.05, 0]}>
+                <Limb a={[-0.22, 1.12, 0]} b={[-0.25, 0.25, 0]} radius={0.16} color={PANTS} />
+                <Limb a={[0.22, 1.12, 0]} b={[0.25, 0.25, 0]} radius={0.16} color={PANTS} />
 
-                {/* JEANS */}
-                <Limb a={[-0.22, 1.12, 0]} b={[-0.25, 0.25, 0]}
-                  radius={0.16} color={PANTS} />
-                <Limb a={[0.22, 1.12, 0]} b={[0.25, 0.25, 0]}
-                  radius={0.16} color={PANTS} />
+                <Ball position={[-0.25, 0.31, 0]} scale={[0.18, 0.09, 0.19]} color="#294d78" />
+                <Ball position={[0.25, 0.31, 0]} scale={[0.18, 0.09, 0.19]} color="#294d78" />
 
-                {/* CELANA BAGIAN BAWAH */}
-                <Ball position={[-0.25, 0.31, 0]}
-                  scale={[0.18, 0.09, 0.19]} color="#294d78" />
-                <Ball position={[0.25, 0.31, 0]}
-                  scale={[0.18, 0.09, 0.19]} color="#294d78" />
+                <Ball position={[-0.27, 0.12, 0.12]} scale={[0.23, 0.13, 0.36]} color="#f2a8b8" />
+                <Ball position={[0.27, 0.12, 0.12]} scale={[0.23, 0.13, 0.36]} color="#f2d37e" />
+                <Ball position={[-0.27, 0.07, 0.15]} scale={[0.22, 0.045, 0.34]} color="#fff4df" />
+                <Ball position={[0.27, 0.07, 0.15]} scale={[0.22, 0.045, 0.34]} color="#fff4df" />
 
-                {/* SEPATU */}
-                <Ball position={[-0.27, 0.12, 0.12]}
-                  scale={[0.23, 0.13, 0.36]} color="#f2a8b8" />
-                <Ball position={[0.27, 0.12, 0.12]}
-                  scale={[0.23, 0.13, 0.36]} color="#f2d37e" />
-                <Ball position={[-0.27, 0.07, 0.15]}
-                  scale={[0.22, 0.045, 0.34]} color="#fff4df" />
-                <Ball position={[0.27, 0.07, 0.15]}
-                  scale={[0.22, 0.045, 0.34]} color="#fff4df" />
+                <Ball position={[0, 1.45, 0]} scale={[0.55, 0.67, 0.34]} color={SHIRT} />
 
-                {/* BADAN DAN KAUS */}
-                <Ball position={[0, 1.45, 0]}
-                  scale={[0.55, 0.67, 0.34]} color={SHIRT} />
-
-                {/* JAKET */}
                 <mesh position={[0, 1.48, -0.015]} castShadow>
                   <boxGeometry args={[1.12, 1.05, 0.58]} />
                   <meshStandardMaterial color={JACKET} roughness={0.85} />
                 </mesh>
 
-                {/* DETAIL JAKET */}
                 <mesh position={[0, 1.48, 0.29]}>
                   <boxGeometry args={[0.12, 1.0, 0.025]} />
                   <meshStandardMaterial color="#d1e3d9" />
                 </mesh>
 
-                <mesh position={[-0.29, 1.48, 0.31]}>
-                  <boxGeometry args={[0.035, 0.8, 0.025]} />
-                  <meshStandardMaterial color="#a8c9c4" />
-                </mesh>
+                <Limb a={[-0.48, 1.83, 0]} b={[-0.95, 1.56, 0]} radius={0.19} color={JACKET} />
+                <Limb a={[-0.95, 1.56, 0]} b={[-1.32, 1.35, 0]} radius={0.16} color={JACKET} />
+                <Limb a={[0.48, 1.83, 0]} b={[0.95, 1.56, 0]} radius={0.19} color={JACKET} />
+                <Limb a={[0.95, 1.56, 0]} b={[1.32, 1.35, 0]} radius={0.16} color={JACKET} />
 
-                <mesh position={[0.29, 1.48, 0.31]}>
-                  <boxGeometry args={[0.035, 0.8, 0.025]} />
-                  <meshStandardMaterial color="#a8c9c4" />
-                </mesh>
+                <Ball position={[-1.37, 1.31, 0]} scale={[0.14, 0.16, 0.13]} color={SKIN} />
+                <Ball position={[1.37, 1.31, 0]} scale={[0.14, 0.16, 0.13]} color={SKIN} />
 
-                {/* LENGAN A-POSE */}
-                <Limb a={[-0.48, 1.83, 0]} b={[-0.95, 1.56, 0]}
-                  radius={0.19} color={JACKET} />
-                <Limb a={[-0.95, 1.56, 0]} b={[-1.32, 1.35, 0]}
-                  radius={0.16} color={JACKET} />
+                <Ball position={[0, 2.05, 0]} scale={[0.19, 0.22, 0.18]} color={SKIN} />
+                <Ball position={[0, 2.65, 0]} scale={[0.72, 0.72, 0.61]} color={SKIN} />
 
-                <Limb a={[0.48, 1.83, 0]} b={[0.95, 1.56, 0]}
-                  radius={0.19} color={JACKET} />
-                <Limb a={[0.95, 1.56, 0]} b={[1.32, 1.35, 0]}
-                  radius={0.16} color={JACKET} />
+                <Ball position={[-0.68, 2.58, 0]} scale={[0.14, 0.2, 0.13]} color={SKIN} />
+                <Ball position={[0.68, 2.58, 0]} scale={[0.14, 0.2, 0.13]} color={SKIN} />
 
-                {/* TELAPAK TANGAN */}
-                <Ball position={[-1.37, 1.31, 0]}
-                  scale={[0.14, 0.16, 0.13]} color={SKIN} />
-                <Ball position={[1.37, 1.31, 0]}
-                  scale={[0.14, 0.16, 0.13]} color={SKIN} />
+                <Ball position={[-0.27, 2.69, 0.54]} scale={[0.105, 0.14, 0.065]} color="#211914" />
+                <Ball position={[0.27, 2.69, 0.54]} scale={[0.105, 0.14, 0.065]} color="#211914" />
+                <Ball position={[-0.30, 2.75, 0.595]} scale={[0.027, 0.035, 0.018]} color="#ffffff" />
+                <Ball position={[0.24, 2.75, 0.595]} scale={[0.027, 0.035, 0.018]} color="#ffffff" />
 
-                {/* LEHER */}
-                <Ball position={[0, 2.05, 0]}
-                  scale={[0.19, 0.22, 0.18]} color={SKIN} />
+                <Ball position={[-0.43, 2.48, 0.49]} scale={[0.13, 0.065, 0.035]} color="#f49b9b" />
+                <Ball position={[0.43, 2.48, 0.49]} scale={[0.13, 0.065, 0.035]} color="#f49b9b" />
+                <Ball position={[0, 2.53, 0.59]} scale={[0.055, 0.045, 0.045]} color="#e9a98f" />
 
-                {/* KEPALA BESAR */}
-                <Ball position={[0, 2.65, 0]}
-                  scale={[0.72, 0.72, 0.61]} color={SKIN} />
-
-                {/* TELINGA */}
-                <Ball position={[-0.68, 2.58, 0]}
-                  scale={[0.14, 0.2, 0.13]} color={SKIN} />
-                <Ball position={[0.68, 2.58, 0]}
-                  scale={[0.14, 0.2, 0.13]} color={SKIN} />
-
-                {/* MATA */}
-                <Ball position={[-0.27, 2.69, 0.54]}
-                  scale={[0.105, 0.14, 0.065]} color="#211914" />
-                <Ball position={[0.27, 2.69, 0.54]}
-                  scale={[0.105, 0.14, 0.065]} color="#211914" />
-
-                {/* KILAU MATA */}
-                <Ball position={[-0.30, 2.75, 0.595]}
-                  scale={[0.027, 0.035, 0.018]} color="#ffffff" />
-                <Ball position={[0.24, 2.75, 0.595]}
-                  scale={[0.027, 0.035, 0.018]} color="#ffffff" />
-
-                {/* PIPI */}
-                <Ball position={[-0.43, 2.48, 0.49]}
-                  scale={[0.13, 0.065, 0.035]} color="#f49b9b" />
-                <Ball position={[0.43, 2.48, 0.49]}
-                  scale={[0.13, 0.065, 0.035]} color="#f49b9b" />
-
-                {/* HIDUNG */}
-                <Ball position={[0, 2.53, 0.59]}
-                  scale={[0.055, 0.045, 0.045]} color="#e9a98f" />
-
-                {/* SENYUM */}
                 <mesh position={[0, 2.40, 0.585]}>
                   <torusGeometry args={[0.09, 0.014, 8, 24, Math.PI]} />
                   <meshStandardMaterial color="#9c5148" />
                 </mesh>
 
-                {/* RAMBUT DASAR */}
-                <Ball position={[0, 3.15, -0.04]}
-                  scale={[0.73, 0.40, 0.63]} color={HAIR} />
+                <Ball position={[0, 3.15, -0.04]} scale={[0.73, 0.40, 0.63]} color={HAIR} />
 
-                {/* PONI BERGELOMBANG */}
-                <Ball position={[-0.48, 3.02, 0.40]}
-                  scale={[0.30, 0.25, 0.24]} color="#40271e" />
-                <Ball position={[-0.19, 3.12, 0.49]}
-                  scale={[0.31, 0.25, 0.22]} color="#382117" />
-                <Ball position={[0.15, 3.09, 0.48]}
-                  scale={[0.32, 0.24, 0.23]} color="#42271b" />
-                <Ball position={[0.46, 2.99, 0.39]}
-                  scale={[0.29, 0.24, 0.22]} color="#352018" />
+                <Ball position={[-0.48, 3.02, 0.40]} scale={[0.30, 0.25, 0.24]} color="#40271e" />
+                <Ball position={[-0.19, 3.12, 0.49]} scale={[0.31, 0.25, 0.22]} color="#382117" />
+                <Ball position={[0.15, 3.09, 0.48]} scale={[0.32, 0.24, 0.23]} color="#42271b" />
+                <Ball position={[0.46, 2.99, 0.39]} scale={[0.29, 0.24, 0.22]} color="#352018" />
 
-                {/* SISI RAMBUT */}
-                <Ball position={[-0.60, 2.83, 0.18]}
-                  scale={[0.19, 0.28, 0.22]} color="#382117" />
-                <Ball position={[0.60, 2.83, 0.18]}
-                  scale={[0.19, 0.28, 0.22]} color="#382117" />
+                <Ball position={[-0.60, 2.83, 0.18]} scale={[0.19, 0.28, 0.22]} color="#382117" />
+                <Ball position={[0.60, 2.83, 0.18]} scale={[0.19, 0.28, 0.22]} color="#382117" />
 
-                {/* LAPISAN ATAS RAMBUT */}
-                <Ball position={[-0.33, 3.31, 0.12]}
-                  scale={[0.25, 0.16, 0.25]} color="#513022" />
-                <Ball position={[0.10, 3.37, 0.06]}
-                  scale={[0.28, 0.16, 0.26]} color="#43271d" />
-                <Ball position={[0.43, 3.28, 0.02]}
-                  scale={[0.22, 0.16, 0.22]} color="#513022" />
-
+                <Ball position={[-0.33, 3.31, 0.12]} scale={[0.25, 0.16, 0.25]} color="#513022" />
+                <Ball position={[0.10, 3.37, 0.06]} scale={[0.28, 0.16, 0.26]} color="#43271d" />
+                <Ball position={[0.43, 3.28, 0.02]} scale={[0.22, 0.16, 0.22]} color="#513022" />
               </group>
             );
           }
@@ -245,36 +169,18 @@ jobs:
                 height={1280}
                 camera={{position: [0, 1.25, 7.3], fov: 34}}
                 shadows
-                style={{
-                  width: 720,
-                  height: 1280,
-                  background: '#e8e4dc'
-                }}
+                style={{width: 720, height: 1280, background: '#e8e4dc'}}
               >
                 <color attach="background" args={['#e8e4dc']} />
-
                 <ambientLight intensity={1.35} />
-
-                <directionalLight
-                  position={[4, 7, 6]}
-                  intensity={2.2}
-                  castShadow
-                />
-
-                <directionalLight
-                  position={[-4, 3, -4]}
-                  intensity={1.1}
-                />
+                <directionalLight position={[4, 7, 6]} intensity={2.2} castShadow />
+                <directionalLight position={[-4, 3, -4]} intensity={1.1} />
 
                 <group rotation={[0, rotation, 0]}>
                   <Character />
                 </group>
 
-                <mesh
-                  rotation={[-Math.PI / 2, 0, 0]}
-                  position={[0, -1.0, 0]}
-                  receiveShadow
-                >
+                <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -1.0, 0]}>
                   <planeGeometry args={[200, 200]} />
                   <meshStandardMaterial color="#e8e4dc" roughness={1} />
                 </mesh>
@@ -298,15 +204,15 @@ jobs:
           registerRoot(Root);
           EOF
 
-      - name: Install dependencies
+      - name: Install packages
         working-directory: project
         run: npm install
 
-      - name: Verify Remotion CLI
+      - name: Check Remotion packages
         working-directory: project
-        run: npx remotion --version
+        run: npx remotion versions
 
-      - name: Render 5-second preview
+      - name: Render video
         working-directory: project
         run: |
           npx remotion render src/index.jsx Character out/character-preview.mp4 \
