@@ -1,5 +1,5 @@
 
-name: Blender Clay Animation - Cached Render
+name: Chibi 3D Hybrid - Remotion Demo
 
 on:
   workflow_dispatch:
@@ -10,404 +10,344 @@ permissions:
 jobs:
   render:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 30
 
     steps:
-      - name: Checkout Repository
+      - name: Checkout
         uses: actions/checkout@v4
 
-      # Blender disimpan di cache agar tidak diunduh ulang.
-      - name: Restore Blender Cache
-        id: blender-cache
-        uses: actions/cache@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
         with:
-          path: /opt/blender-4.2.0
-          key: blender-4.2.0-linux-x64-v1
+          node-version: 22
+          cache: npm
 
-      - name: Install Blender if Cache Missing
-        if: steps.blender-cache.outputs.cache-hit != 'true'
+      - name: Create Project
         run: |
-          sudo apt-get update
-          sudo apt-get install -y xz-utils libx11-6 libxi6 libxrender1 libxxf86vm1 libxfixes3 libxkbcommon0 libsm6 libice6 libgl1 libegl1 libglib2.0-0 libdbus-1-3
+          mkdir -p src out
 
-          mkdir -p /tmp/blender-download
-          cd /tmp/blender-download
+          cat > package.json <<'EOF'
+          {
+            "name": "chibi-hybrid-demo",
+            "version": "1.0.0",
+            "private": true,
+            "scripts": {
+              "render": "remotion render src/index.jsx ChibiHello out/chibi-hello-5s.mp4"
+            },
+            "dependencies": {
+              "@remotion/cli": "4.0.545",
+              "@remotion/three": "4.0.545",
+              "remotion": "4.0.545",
+              "three": "0.180.0",
+              "react": "18.3.1",
+              "react-dom": "18.3.1"
+            }
+          }
+          EOF
 
-          curl -L --fail --retry 3 \
-            https://download.blender.org/release/Blender4.2/blender-4.2.0-linux-x64.tar.xz \
-            -o blender.tar.xz
+          cat > src/index.jsx <<'EOF'
+          import React from 'react';
+          import {registerRoot} from 'remotion';
+          import {Composition} from 'remotion';
+          import {ChibiHello} from './video';
 
-          sudo mkdir -p /opt/blender-4.2.0
-          sudo tar -xf blender.tar.xz \
-            --strip-components=1 \
-            -C /opt/blender-4.2.0
+          const Root = () => (
+            <Composition
+              id="ChibiHello"
+              component={ChibiHello}
+              durationInFrames={150}
+              fps={30}
+              width={720}
+              height={1280}
+            />
+          );
 
-      - name: Verify Blender
+          registerRoot(Root);
+          EOF
+
+          cat > src/video.jsx <<'EOF'
+          import React from 'react';
+          import {
+            AbsoluteFill,
+            useCurrentFrame,
+            useVideoConfig,
+            interpolate,
+          } from 'remotion';
+          import {ThreeCanvas} from '@remotion/three';
+          import * as THREE from 'three';
+
+          const Material = ({color, roughness = 0.85}) => (
+            <meshStandardMaterial
+              color={color}
+              roughness={roughness}
+            />
+          );
+
+          function Hair({position, rotation, scale}) {
+            return (
+              <mesh position={position} rotation={rotation} scale={scale}>
+                <sphereGeometry args={[1, 24, 20]}/>
+                <Material color="#493027"/>
+              </mesh>
+            );
+          }
+
+          function Character() {
+            const frame = useCurrentFrame();
+            const {fps} = useVideoConfig();
+            const time = frame / fps;
+
+            const bounce = Math.sin(time * Math.PI * 2) * 0.045;
+
+            const wave = interpolate(
+              frame,
+              [35, 55, 85, 110, 130],
+              [0, -0.75, 0.55, -0.5, 0],
+              {
+                extrapolateLeft: 'clamp',
+                extrapolateRight: 'clamp',
+              }
+            );
+
+            const blink =
+              (frame >= 28 && frame <= 32) ||
+              (frame >= 108 && frame <= 112);
+
+            const headTilt = Math.sin(time * 2) * 0.035;
+
+            return (
+              <group position={[0, bounce, 0]}>
+
+                {/* JEANS */}
+                <mesh position={[-0.25, -1.15, 0]}>
+                  <capsuleGeometry args={[0.19, 0.65, 6, 12]}/>
+                  <Material color="#172e4c"/>
+                </mesh>
+
+                <mesh position={[0.25, -1.15, 0]}>
+                  <capsuleGeometry args={[0.19, 0.65, 6, 12]}/>
+                  <Material color="#172e4c"/>
+                </mesh>
+
+                {/* SNEAKERS */}
+                {[-0.26, 0.26].map((x) => (
+                  <mesh key={x} position={[x, -1.58, 0.12]} scale={[1, 0.55, 1.3]}>
+                    <sphereGeometry args={[0.25, 24, 18]}/>
+                    <Material color="#eee9df"/>
+                  </mesh>
+                ))}
+
+                {/* T-SHIRT */}
+                <mesh position={[0, -0.48, 0]}>
+                  <capsuleGeometry args={[0.36, 0.42, 6, 16]}/>
+                  <Material color="#f0e6d5"/>
+                </mesh>
+
+                {/* DENIM JACKET */}
+                <mesh position={[0, -0.48, 0.10]} scale={[1.65, 1.55, 1]}>
+                  <boxGeometry args={[0.48, 0.48, 0.42, 4, 4, 3]}/>
+                  <Material color="#719b9a"/>
+                </mesh>
+
+                {/* JACKET CENTER LINE */}
+                <mesh position={[0, -0.48, 0.325]}>
+                  <boxGeometry args={[0.025, 0.70, 0.025]}/>
+                  <Material color="#d4d4c4"/>
+                </mesh>
+
+                {/* JACKET POCKETS */}
+                {[-0.27, 0.27].map((x) => (
+                  <mesh key={x} position={[x, -0.35, 0.34]}>
+                    <boxGeometry args={[0.20, 0.18, 0.025]}/>
+                    <Material color="#83aaa5"/>
+                  </mesh>
+                ))}
+
+                {/* LEFT ARM */}
+                <mesh position={[-0.60, -0.62, 0]} rotation={[0, 0, -0.25]}>
+                  <capsuleGeometry args={[0.12, 0.42, 6, 12]}/>
+                  <Material color="#719b9a"/>
+                </mesh>
+
+                <mesh position={[-0.66, -0.96, 0.06]}>
+                  <sphereGeometry args={[0.14, 20, 16]}/>
+                  <Material color="#f2c8a6"/>
+                </mesh>
+
+                {/* RIGHT WAVING ARM */}
+                <group position={[0.55, -0.15, 0]} rotation={[0, 0, wave]}>
+                  <mesh position={[0.12, -0.25, 0]} rotation={[0, 0, -0.25]}>
+                    <capsuleGeometry args={[0.13, 0.40, 6, 12]}/>
+                    <Material color="#719b9a"/>
+                  </mesh>
+
+                  <mesh position={[0.23, -0.52, 0.08]}>
+                    <sphereGeometry args={[0.16, 20, 16]}/>
+                    <Material color="#f2c8a6"/>
+                  </mesh>
+
+                  {/* PEACE SIGN FINGERS */}
+                  <mesh position={[0.15, -0.28, 0.12]} rotation={[0, 0, -0.25]}>
+                    <capsuleGeometry args={[0.045, 0.23, 4, 8]}/>
+                    <Material color="#f2c8a6"/>
+                  </mesh>
+
+                  <mesh position={[0.32, -0.28, 0.12]} rotation={[0, 0, 0.25]}>
+                    <capsuleGeometry args={[0.045, 0.23, 4, 8]}/>
+                    <Material color="#f2c8a6"/>
+                  </mesh>
+
+                  <mesh position={[0.25, -0.55, 0.13]}>
+                    <sphereGeometry args={[0.10, 16, 12]}/>
+                    <Material color="#e9b995"/>
+                  </mesh>
+                </group>
+
+                {/* HEAD */}
+                <group position={[0, 0.55, 0]} rotation={[0, 0, headTilt]}>
+
+                  <mesh scale={[1.05, 1.05, 0.88]}>
+                    <sphereGeometry args={[0.85, 48, 40]}/>
+                    <Material color="#f3cbaa"/>
+                  </mesh>
+
+                  {/* EARS */}
+                  {[-1, 1].map((x) => (
+                    <mesh key={x} position={[x * 0.83, -0.12, 0]}>
+                      <sphereGeometry args={[0.18, 24, 18]}/>
+                      <Material color="#edbd9d"/>
+                    </mesh>
+                  ))}
+
+                  {/* HAIR CAP */}
+                  <mesh position={[0, 0.48, -0.02]} scale={[1.08, 0.60, 0.92]}>
+                    <sphereGeometry args={[0.83, 36, 28]}/>
+                    <Material color="#493027"/>
+                  </mesh>
+
+                  {/* HAIR FRINGE */}
+                  <Hair position={[-0.58, 0.30, 0.58]} rotation={[0, 0, -0.45]} scale={[0.34, 0.58, 0.20]}/>
+                  <Hair position={[-0.28, 0.36, 0.68]} rotation={[0, 0, -0.20]} scale={[0.32, 0.65, 0.20]}/>
+                  <Hair position={[0.06, 0.34, 0.70]} rotation={[0, 0, 0.08]} scale={[0.32, 0.66, 0.20]}/>
+                  <Hair position={[0.38, 0.34, 0.64]} rotation={[0, 0, 0.35]} scale={[0.34, 0.61, 0.20]}/>
+                  <Hair position={[0.67, 0.28, 0.50]} rotation={[0, 0, 0.55]} scale={[0.30, 0.55, 0.19]}/>
+
+                  {/* SIDE HAIR */}
+                  <Hair position={[-0.80, -0.05, 0.10]} rotation={[0, 0, -0.1]} scale={[0.18, 0.45, 0.20]}/>
+                  <Hair position={[0.80, -0.05, 0.10]} rotation={[0, 0, 0.1]} scale={[0.18, 0.45, 0.20]}/>
+
+                  {/* EYES */}
+                  {[-0.34, 0.34].map((x) => (
+                    <mesh key={x} position={[x, -0.12, 0.75]} scale={[0.12, blink ? 0.015 : 0.14, 0.06]}>
+                      <sphereGeometry args={[1, 24, 18]}/>
+                      <Material color="#111111" roughness={0.25}/>
+                    </mesh>
+                  ))}
+
+                  {/* SMILE */}
+                  <mesh position={[0, -0.39, 0.76]} rotation={[0, 0, Math.PI]}>
+                    <torusGeometry args={[0.16, 0.025, 10, 24, Math.PI]}/>
+                    <Material color="#493027"/>
+                  </mesh>
+
+                </group>
+              </group>
+            );
+          }
+
+          function Scene() {
+            return (
+              <>
+                <color attach="background" args={['#b9dce8']}/>
+                <ambientLight intensity={1.8}/>
+                <directionalLight position={[-3, 5, 6]} intensity={2.2}/>
+                <directionalLight position={[4, 2, -3]} intensity={0.7} color="#d8efff"/>
+
+                {/* GROUND */}
+                <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -1.82, 0]}>
+                  <planeGeometry args={[30, 30]}/>
+                  <meshStandardMaterial color="#c9ddb7" roughness={1}/>
+                </mesh>
+
+                {/* BUSHES */}
+                {[-2, 2].map((x) => (
+                  <group key={x} position={[x, -1.55, -1.4]}>
+                    <mesh position={[0, 0.15, 0]} scale={[0.48, 0.48, 0.35]}>
+                      <sphereGeometry args={[1, 24, 18]}/>
+                      <Material color="#9fc58c"/>
+                    </mesh>
+                    <mesh position={[-0.34, -0.05, 0]}>
+                      <sphereGeometry args={[0.32, 20, 16]}/>
+                      <Material color="#a8cc94"/>
+                    </mesh>
+                    <mesh position={[0.34, -0.05, 0]}>
+                      <sphereGeometry args={[0.32, 20, 16]}/>
+                      <Material color="#91b982"/>
+                    </mesh>
+                  </group>
+                ))}
+
+                <Character/>
+              </>
+            );
+          }
+
+          export const ChibiHello = () => {
+            return (
+              <AbsoluteFill style={{backgroundColor: '#b9dce8'}}>
+                <ThreeCanvas
+                  width={720}
+                  height={1280}
+                  camera={{
+                    position: [0, 0, 7],
+                    fov: 36
+                  }}
+                >
+                  <Scene/>
+                </ThreeCanvas>
+
+                <AbsoluteFill
+                  style={{
+                    pointerEvents: 'none',
+                    justifyContent: 'flex-end',
+                    alignItems: 'center',
+                    paddingBottom: 110
+                  }}
+                >
+                  <div style={{
+                    fontFamily: 'Arial, sans-serif',
+                    fontWeight: 900,
+                    fontSize: 38,
+                    color: 'white',
+                    textShadow: '0 3px 8px rgba(0,0,0,.3)'
+                  }}>
+                    HELLO! ✌️
+                  </div>
+                </AbsoluteFill>
+              </AbsoluteFill>
+            );
+          };
+          EOF
+
+      - name: Install Dependencies
+        run: npm install
+
+      - name: Render Video
         run: |
-          /opt/blender-4.2.0/blender --version
+          npx remotion render src/index.jsx ChibiHello \
+            out/chibi-hello-5s.mp4 \
+            --codec=h264 \
+            --crf=22 \
+            --concurrency=2
 
-      - name: Create Output Folder
-        run: mkdir -p out
-
-      - name: Create Clay Animation
+      - name: Verify Video
         run: |
-          cat > clay_animation.py <<'PY'
-          import bpy
-          import math
-          import random
-          import os
-          from mathutils import Vector
+          test -s out/chibi-hello-5s.mp4
+          ls -lh out/chibi-hello-5s.mp4
 
-          random.seed(15)
-
-          # RESET SCENE
-          bpy.ops.object.select_all(action='SELECT')
-          bpy.ops.object.delete(use_global=False)
-
-          scene = bpy.context.scene
-          scene.render.engine = 'BLENDER_EEVEE_NEXT'
-          scene.eevee.taa_render_samples = 32
-
-          scene.render.resolution_x = 1080
-          scene.render.resolution_y = 1920
-          scene.render.resolution_percentage = 100
-          scene.render.fps = 30
-          scene.frame_start = 1
-          scene.frame_end = 150
-
-          scene.render.image_settings.file_format = 'FFMPEG'
-          scene.render.ffmpeg.format = 'MPEG4'
-          scene.render.ffmpeg.codec = 'H264'
-          scene.render.ffmpeg.constant_rate_factor = 'MEDIUM'
-          scene.render.ffmpeg.ffmpeg_preset = 'GOOD'
-          scene.render.filepath = os.path.abspath('out/clay-human-5s.mp4')
-          scene.render.use_file_extension = True
-
-          scene.view_settings.view_transform = 'AgX'
-
-          # MATERIALS
-          def mat(name, color, roughness=0.9):
-              m = bpy.data.materials.new(name)
-              m.diffuse_color = (*color, 1)
-              m.use_nodes = True
-              bs = m.node_tree.nodes.get('Principled BSDF')
-              bs.inputs['Base Color'].default_value = (*color, 1)
-              bs.inputs['Roughness'].default_value = roughness
-              bs.inputs['Subsurface Weight'].default_value = 0.05
-              return m
-
-          skin = mat('Warm peach plasticine', (0.78, 0.43, 0.29))
-          hair = mat('Dark brown plasticine', (0.12, 0.055, 0.025))
-          shirt = mat('Orange yellow shirt', (0.95, 0.38, 0.035))
-          pants = mat('Blue trousers', (0.055, 0.16, 0.42))
-          shoe = mat('Brown shoes', (0.13, 0.055, 0.025))
-          eye = mat('Black eyes', (0.008, 0.006, 0.004))
-          white = mat('Eye white', (1.0, 0.94, 0.78))
-          grass = mat('Green meadow', (0.16, 0.34, 0.10))
-          tree_green = mat('Tree leaves', (0.12, 0.29, 0.075))
-          trunk = mat('Tree trunk', (0.25, 0.10, 0.045))
-          flower = mat('Yellow flowers', (1.0, 0.65, 0.03))
-
-          # OBJECT HELPERS
-          def sphere(name, loc, scale, material, parent=None):
-              bpy.ops.mesh.primitive_uv_sphere_add(
-                  segments=24,
-                  ring_count=16,
-                  location=loc
-              )
-              obj = bpy.context.object
-              obj.name = name
-              obj.scale = scale
-              bpy.ops.object.shade_smooth()
-              obj.data.materials.append(material)
-              if parent:
-                  obj.parent = parent
-                  obj.matrix_parent_inverse = parent.matrix_world.inverted()
-              return obj
-
-          def cylinder(name, loc, radius, depth, material):
-              bpy.ops.mesh.primitive_cylinder_add(
-                  vertices=24,
-                  radius=radius,
-                  depth=depth,
-                  location=loc
-              )
-              obj = bpy.context.object
-              obj.name = name
-              obj.data.materials.append(material)
-              bevel = obj.modifiers.new('Soft rounded edges', 'BEVEL')
-              bevel.width = 0.07
-              bevel.segments = 3
-              obj.modifiers.new('Weighted normals', 'WEIGHTED_NORMAL')
-              return obj
-
-          def rod(name, a, b, radius, material, parent=None):
-              a = Vector(a)
-              b = Vector(b)
-              direction = b - a
-              mid = (a + b) / 2
-
-              bpy.ops.mesh.primitive_cylinder_add(
-                  vertices=20,
-                  radius=radius,
-                  depth=direction.length,
-                  location=mid
-              )
-              obj = bpy.context.object
-              obj.name = name
-              obj.rotation_mode = 'QUATERNION'
-              obj.rotation_quaternion = direction.to_track_quat('Z', 'Y')
-              obj.data.materials.append(material)
-
-              bevel = obj.modifiers.new('Rounded clay', 'BEVEL')
-              bevel.width = radius * 0.75
-              bevel.segments = 4
-
-              if parent:
-                  obj.parent = parent
-                  obj.matrix_parent_inverse = parent.matrix_world.inverted()
-
-              return obj
-
-          # ENVIRONMENT
-          sphere('Soft rolling meadow', (0, 0, -0.55), (10, 10, 0.55), grass)
-
-          # BACKGROUND HILLS
-          for i in range(5):
-              x = -5 + i * 2.5
-              sphere(
-                  'Green background hill',
-                  (x, 3, 0.1),
-                  (2.2, 1.0, 1.5),
-                  tree_green
-              )
-
-          # TREES
-          for x, y, size in [(-3.3, 1.5, 1.0), (3.3, 2, 1.2), (-4, 3, 0.8)]:
-              cylinder('Tree trunk', (x, y, size * 0.8), 0.18, size * 1.6, trunk)
-              sphere(
-                  'Rounded tree crown',
-                  (x, y, size * 1.9),
-                  (size * 0.85, size * 0.75, size),
-                  tree_green
-              )
-              sphere(
-                  'Tree crown detail',
-                  (x + 0.3, y - 0.05, size * 2.2),
-                  (size * 0.5, size * 0.5, size * 0.55),
-                  tree_green
-              )
-
-          # FLOWERS
-          for i in range(35):
-              x = random.uniform(-4.5, 4.5)
-              y = random.uniform(-2, 2)
-              z = random.uniform(-0.02, 0.02)
-              sphere(
-                  'Tiny meadow flower',
-                  (x, y, z + 0.05),
-                  (0.055, 0.055, 0.055),
-                  flower
-              )
-
-          # CHARACTER ROOT
-          root = bpy.data.objects.new('Character movement', None)
-          scene.collection.objects.link(root)
-
-          # LEGS
-          rod('Left leg', (-0.23, 0, 0.85), (-0.27, 0, 0.22), 0.13, pants, root)
-          rod('Right leg', (0.23, 0, 0.85), (0.28, 0, 0.22), 0.13, pants, root)
-
-          sphere('Left shoe', (-0.28, -0.07, 0.16), (0.23, 0.32, 0.13), shoe, root)
-          sphere('Right shoe', (0.28, -0.07, 0.16), (0.23, 0.32, 0.13), shoe, root)
-
-          # BODY
-          sphere('Round shirt body', (0, 0, 1.18), (0.48, 0.32, 0.58), shirt, root)
-
-          # NECK
-          cylinder('Neck', (0, 0, 1.70), 0.15, 0.25, skin)
-
-          # HEAD
-          sphere('Big clay head', (0, 0, 2.08), (0.53, 0.44, 0.55), skin, root)
-
-          # EARS
-          sphere('Left ear', (-0.51, 0, 2.08), (0.14, 0.13, 0.18), skin, root)
-          sphere('Right ear', (0.51, 0, 2.08), (0.14, 0.13, 0.18), skin, root)
-
-          # HAIR
-          sphere('Hair cap', (0, 0.025, 2.46), (0.54, 0.44, 0.27), hair, root)
-
-          for i in range(8):
-              x = -0.42 + i * 0.12
-              sphere(
-                  'Hair curl',
-                  (x, -0.27, 2.44 + random.uniform(-0.02, 0.10)),
-                  (0.13, 0.14, 0.14),
-                  hair,
-                  root
-              )
-
-          # EYES
-          for x in [-0.19, 0.19]:
-              sphere('Eye white', (x, -0.411, 2.16), (0.105, 0.055, 0.13), white, root)
-              sphere('Black pupil', (x, -0.46, 2.15), (0.047, 0.025, 0.075), eye, root)
-              sphere('Eye sparkle', (x - 0.018, -0.485, 2.18), (0.02, 0.012, 0.024), white, root)
-
-          # NOSE
-          sphere('Small nose', (0, -0.45, 2.02), (0.085, 0.075, 0.07), skin, root)
-
-          # SMILE
-          curve = bpy.data.curves.new('Friendly clay smile', 'CURVE')
-          curve.dimensions = '3D'
-          curve.bevel_depth = 0.018
-          curve.bevel_resolution = 4
-          spline = curve.splines.new('BEZIER')
-          spline.bezier_points.add(2)
-
-          for p, co in zip(
-              spline.bezier_points,
-              [(-0.16, -0.445, 1.91), (0, -0.47, 1.87), (0.16, -0.445, 1.91)]
-          ):
-              p.co = co
-              p.handle_left_type = 'AUTO'
-              p.handle_right_type = 'AUTO'
-
-          smile = bpy.data.objects.new('Smile', curve)
-          scene.collection.objects.link(smile)
-          smile.data.materials.append(eye)
-          smile.parent = root
-
-          # LEFT ARM
-          rod('Left upper arm', (-0.38, 0, 1.48), (-0.62, 0, 1.14), 0.13, skin, root)
-          sphere('Left hand', (-0.63, -0.02, 1.12), (0.16, 0.15, 0.16), skin, root)
-
-          # RIGHT ARM PIVOT FOR WAVING
-          pivot = bpy.data.objects.new('Waving arm pivot', None)
-          scene.collection.objects.link(pivot)
-          pivot.location = (0.39, 0, 1.48)
-
-          upper = rod(
-              'Right upper arm',
-              (0, 0, 0),
-              (0.05, 0, 0.40),
-              0.13,
-              skin,
-              pivot
-          )
-
-          forearm = rod(
-              'Right forearm',
-              (0.05, 0, 0.40),
-              (0.0, 0, 0.75),
-              0.11,
-              skin,
-              pivot
-          )
-
-          hand = sphere(
-              'Waving hand',
-              (0.0, -0.01, 0.80),
-              (0.17, 0.14, 0.18),
-              skin,
-              pivot
-          )
-
-          # FINGERS
-          for i in range(4):
-              x = -0.12 + i * 0.08
-              rod(
-                  'Clay finger',
-                  (x, -0.02, 0.84),
-                  (x - 0.02, -0.02, 1.0 + random.uniform(-0.04, 0.04)),
-                  0.035,
-                  skin,
-                  pivot
-              )
-
-          # CHARACTER ANIMATION
-          for frame, z in [(1, 0), (20, 0.08), (40, 0), (60, 0.08), (80, 0), (100, 0.08), (120, 0), (150, 0)]:
-              root.location = (0, 0, z)
-              root.keyframe_insert(data_path='location', frame=frame)
-
-          for frame, angle in [(1, -0.15), (25, 0.35), (45, -0.25), (65, 0.35), (85, -0.25), (105, 0.35), (125, -0.15), (150, -0.15)]:
-              pivot.rotation_euler[1] = angle
-              pivot.keyframe_insert(data_path='rotation_euler', frame=frame)
-
-          # CAMERA
-          bpy.ops.object.camera_add(location=(0, -8.8, 2.8))
-          camera = bpy.context.object
-          camera.name = 'Portrait camera'
-          camera.rotation_euler = (Vector((0, 0, 1.65)) - camera.location).to_track_quat('-Z', 'Y').to_euler()
-          camera.data.lens = 55
-          scene.camera = camera
-
-          # LIGHTING
-          def area_light(name, location, energy, size, color):
-              bpy.ops.object.light_add(type='AREA', location=location)
-              light = bpy.context.object
-              light.name = name
-              light.data.energy = energy
-              light.data.shape = 'DISK'
-              light.data.size = size
-              light.data.color = color
-              light.rotation_euler = (Vector((0, 0, 1.4)) - light.location).to_track_quat('-Z', 'Y').to_euler()
-
-          area_light('Large softbox key', (0, -4, 6), 650, 5, (1.0, 0.82, 0.65))
-          area_light('Soft fill', (-4, -2, 3), 350, 4, (0.65, 0.78, 1.0))
-          area_light('Warm rim', (2, 3, 5), 800, 3, (1.0, 0.75, 0.48))
-
-          # WORLD
-          world = bpy.data.worlds.new('Soft blue sky') if not bpy.data.worlds else bpy.data.worlds[0]
-          scene.world = world
-          world.use_nodes = True
-          world.node_tree.nodes['Background'].inputs['Color'].default_value = (0.35, 0.55, 0.75, 1)
-          world.node_tree.nodes['Background'].inputs['Strength'].default_value = 0.6
-
-          # OUTPUT
-          scene.frame_set(1)
-          bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath('out/clay-scene.blend'))
-
-          print('Starting clay animation render...')
-          bpy.ops.render.render(animation=True)
-          print('RENDER COMPLETE')
-          PY
-
-      - name: Render Animation
-        run: |
-          /opt/blender-4.2.0/blender \
-            -b \
-            --python clay_animation.py \
-            --threads 4
-
-      - name: Find and Prepare MP4
-        if: always()
-        run: |
-          mkdir -p out
-
-          echo "Searching for rendered MP4..."
-          find . -type f -name "*.mp4" -print
-
-          VIDEO=$(find out -maxdepth 1 -type f -name "*.mp4" | head -n 1)
-
-          if [ -z "$VIDEO" ]; then
-            VIDEO=$(find . -type f -name "*.mp4" | head -n 1)
-          fi
-
-          if [ -z "$VIDEO" ]; then
-            echo "No MP4 file found."
-            exit 1
-          fi
-
-          if [ "$VIDEO" != "out/clay-human-5s.mp4" ]; then
-            cp "$VIDEO" out/clay-human-5s.mp4
-          fi
-
-          echo "Final video:"
-          ls -lh out/clay-human-5s.mp4
-
-      - name: Upload Final Video
+      - name: Upload MP4
         uses: actions/upload-artifact@v4
         with:
-          name: blender-clay-human-5s
-          path: out/clay-human-5s.mp4
+          name: chibi-hello-5s
+          path: out/chibi-hello-5s.mp4
           if-no-files-found: error
