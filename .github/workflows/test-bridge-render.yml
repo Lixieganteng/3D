@@ -1,4 +1,4 @@
-name: 3D Soft Clay Character Walking - 10 Seconds
+name: 3D Soft Clay Walking v2 - Still Check + 10 Seconds
 
 on:
   workflow_dispatch:
@@ -26,36 +26,35 @@ jobs:
         working-directory: project/studio
         run: npm install
 
-      - name: Create soft clay 3D walking scene
+      - name: Create soft clay 3D walking scene (v2)
         working-directory: project/studio
         shell: bash
         run: |
-          mkdir -p src/videos/walksoft
+          mkdir -p src/videos/walkv2
 
-          cat > src/videos/walksoft/WalkSoft.tsx <<'EOF'
+          cat > src/videos/walkv2/WalkV2.tsx <<'EOF'
           import React from "react";
           import { ThreeCanvas } from "@remotion/three";
           import { AbsoluteFill, useCurrentFrame, useVideoConfig } from "remotion";
 
-          // ---------- PALET PASTEL MATTE (tanpa outline) ----------
-          const SKIN = "#f3cfa6";
-          const SKIN_DARK = "#e6b98c";
-          const CAP = "#e9573f";
-          const CAP_DARK = "#cd4630";
-          const SHIRT = "#4a86e8";
-          const SHIRT_DARK = "#3a6dc7";
-          const PANTS = "#2d4a8a";
-          const SHOE = "#e9573f";
-          const BLUSH = "#ec9a8c";
-          const EYE = "#120d0c";
+          // ---------- PALET (warna asli, tanpa tone mapping) ----------
+          const SKIN = "#f5cfa5";
+          const SKIN_DARK = "#e9b98d";
+          const CAP = "#e63b2e";
+          const CAP_DARK = "#c42f25";
+          const SHIRT = "#2f74e6";
+          const PANTS = "#2a57c9";
+          const SHOE = "#e63b2e";
+          const BLUSH = "#f09a8f";
+          const EYE = "#0e0a09";
           const GLASS = "#4a3426";
+          const WHITE = "#f7f1e6";
 
           type V3 = [number, number, number];
 
-          // Semua bentuk = bola/kapsul sangat halus, material matte seperti clay
           const Blob: React.FC<{
             p?: V3; s?: V3; r?: V3; color: string; rough?: number;
-          }> = ({p = [0, 0, 0], s = [1, 1, 1], r = [0, 0, 0], color, rough = 0.92}) => (
+          }> = ({p = [0, 0, 0], s = [1, 1, 1], r = [0, 0, 0], color, rough = 0.85}) => (
             <mesh position={p} scale={s} rotation={r} castShadow receiveShadow>
               <sphereGeometry args={[1, 64, 48]} />
               <meshStandardMaterial color={color} roughness={rough} />
@@ -63,37 +62,37 @@ jobs:
           );
 
           const Capsule: React.FC<{
-            p?: V3; r?: V3; radius: number; length: number; color: string;
-          }> = ({p = [0, 0, 0], r = [0, 0, 0], radius, length, color}) => (
-            <mesh position={p} rotation={r} castShadow receiveShadow>
+            p?: V3; radius: number; length: number; color: string;
+          }> = ({p = [0, 0, 0], radius, length, color}) => (
+            <mesh position={p} castShadow receiveShadow>
               <capsuleGeometry args={[radius, length, 14, 40]} />
-              <meshStandardMaterial color={color} roughness={0.92} />
+              <meshStandardMaterial color={color} roughness={0.85} />
             </mesh>
           );
 
-          // kaki pendek gemuk
+          // kaki biru gemuk yang terlihat jelas, sepatu bulat
           const Leg: React.FC<{x: number; phase: number}> = ({x, phase}) => {
             const swing = -Math.sin(phase) * 0.5;
             const lift = Math.max(0, Math.cos(phase)) * 0.1;
             return (
-              <group position={[x, 0.52 + lift, 0]} rotation={[swing, 0, 0]}>
-                <Capsule p={[0, -0.15, 0]} radius={0.17} length={0.04} color={PANTS} />
-                <group position={[0, -0.38, 0.02]} rotation={[-swing * 0.8, 0, 0]}>
-                  <Blob p={[0, 0, 0.1]} s={[0.2, 0.1, 0.28]} color={SHOE} />
-                  <Blob p={[0, -0.085, 0.1]} s={[0.205, 0.04, 0.285]} color="#f6efe4" />
+              <group position={[x, 0.6 + lift, 0]} rotation={[swing, 0, 0]}>
+                <Capsule p={[0, -0.2, 0]} radius={0.19} length={0.1} color={PANTS} />
+                <group position={[0, -0.46, 0.02]} rotation={[-swing * 0.8, 0, 0]}>
+                  <Blob p={[0, 0, 0.1]} s={[0.22, 0.12, 0.3]} color={SHOE} />
+                  <Blob p={[0, -0.09, 0.1]} s={[0.225, 0.04, 0.305]} color={WHITE} />
                 </group>
               </group>
             );
           };
 
-          // lengan pendek, tangan bulat gemuk
+          // lengan gemuk: lengan baju bulat + tangan bulat besar
           const Arm: React.FC<{side: 1 | -1; phase: number}> = ({side, phase}) => {
-            const swing = Math.sin(phase) * 0.6;
+            const swing = Math.sin(phase) * 0.55;
             return (
-              <group position={[0.52 * side, 0.9, 0]} rotation={[swing, 0, 0.35 * side]}>
-                <Capsule p={[0, -0.09, 0]} radius={0.15} length={0.04} color={SHIRT} />
-                <Capsule p={[0, -0.24, 0]} radius={0.11} length={0.04} color={SKIN} />
-                <Blob p={[0, -0.4, 0.01]} s={[0.17, 0.17, 0.17]} color={SKIN} />
+              <group position={[0.56 * side, 1.12, 0]} rotation={[swing, 0, 0.3 * side]}>
+                <Blob p={[0, -0.02, 0]} s={[0.2, 0.2, 0.19]} color={SHIRT} />
+                <Capsule p={[0, -0.24, 0]} radius={0.125} length={0.1} color={SKIN} />
+                <Blob p={[0, -0.44, 0.01]} s={[0.19, 0.19, 0.19]} color={SKIN} />
               </group>
             );
           };
@@ -105,101 +104,89 @@ jobs:
 
             const phase = t * Math.PI * 2 * 1.25;
 
-            const hipDrop = -0.38 * (1 - Math.cos(0.5 * Math.abs(Math.sin(phase))));
+            const hipDrop = -0.46 * (1 - Math.cos(0.5 * Math.abs(Math.sin(phase))));
             const bounce = Math.abs(Math.cos(phase)) * 0.07;
             const twist = Math.sin(phase) * 0.09;
             const sway = Math.sin(phase) * 0.045;
             const squash = 1 + Math.cos(phase * 2) * 0.018;
 
-            // kepala besar goyang pelan, ngikut dengan delay
             const headRoll = Math.sin(phase - 0.8) * 0.06;
             const headNod = Math.cos(phase * 2 - 0.6) * 0.035;
             const headY = Math.abs(Math.cos(phase - 0.6)) * 0.05;
 
-            // kedip
             const m = f % 74;
             const blink = m > 66 && m < 71 ? 0.1 : 1;
-
-            // mata melirik sedikit
             const lx = Math.sin(t * 1.3) * 0.02;
-
             const mouth = 1 + Math.sin(phase * 2) * 0.12;
 
-            // posisi fitur wajah menempel di permukaan bola (radius 1)
             const eyeX = 0.42;
-            const eyeY = -0.08;
+            const eyeY = -0.06;
             const eyeRot = 0.44;
 
             return (
               <group position={[0, hipDrop + bounce, 0]} rotation={[0.03, -twist, sway]} scale={[1, squash, 1]}>
-                {/* KAKI */}
-                <Leg x={-0.22} phase={phase} />
-                <Leg x={0.22} phase={phase + Math.PI} />
+                <Leg x={-0.24} phase={phase} />
+                <Leg x={0.24} phase={phase + Math.PI} />
 
-                {/* BADAN MUNGIL */}
-                <Blob p={[0, 0.8, 0]} s={[0.46, 0.36, 0.38]} color={SHIRT} />
-                <Blob p={[0, 0.52, 0.01]} s={[0.46, 0.09, 0.385]} color={SHIRT_DARK} />
-                <Blob p={[0, 0.94, 0.37]} s={[0.04, 0.04, 0.022]} color="#f6efe4" />
-                <Blob p={[0, 0.76, 0.38]} s={[0.04, 0.04, 0.022]} color="#f6efe4" />
+                {/* BADAN: kaos biru bulat sederhana */}
+                <Blob p={[0, 0.98, 0]} s={[0.5, 0.4, 0.4]} color={SHIRT} />
+                <Blob p={[0, 1.02, 0.39]} s={[0.04, 0.04, 0.022]} color={WHITE} />
+                <Blob p={[0, 0.82, 0.4]} s={[0.04, 0.04, 0.022]} color={WHITE} />
 
-                {/* LENGAN */}
                 <Arm side={-1} phase={phase} />
                 <Arm side={1} phase={phase + Math.PI} />
 
-                {/* KEPALA RAKSASA (±70% tinggi karakter) */}
-                <group position={[0, 1.9 + headY, 0]} rotation={[headNod, twist * 1.8, headRoll]}>
-                  <Blob p={[-0.97, -0.08, 0]} s={[0.09, 0.14, 0.1]} color={SKIN_DARK} />
-                  <Blob p={[0.97, -0.08, 0]} s={[0.09, 0.14, 0.1]} color={SKIN_DARK} />
+                {/* KEPALA RAKSASA */}
+                <group position={[0, 2.0 + headY, 0]} rotation={[headNod, twist * 1.8, headRoll]}>
+                  <Blob p={[-0.98, -0.08, 0]} s={[0.08, 0.13, 0.09]} color={SKIN_DARK} />
+                  <Blob p={[0.98, -0.08, 0]} s={[0.08, 0.13, 0.09]} color={SKIN_DARK} />
 
-                  {/* kepala bulat polos */}
-                  <Blob s={[1.02, 0.99, 1]} color={SKIN} />
+                  <Blob s={[1.02, 0.99, 1]} color={SKIN} rough={0.9} />
 
-                  {/* pipi */}
-                  <Blob p={[-0.62, -0.3, 0.7]} s={[0.15, 0.09, 0.04]} r={[0, -0.7, 0]} color={BLUSH} />
-                  <Blob p={[0.62, -0.3, 0.7]} s={[0.15, 0.09, 0.04]} r={[0, 0.7, 0]} color={BLUSH} />
+                  <Blob p={[-0.6, -0.28, 0.72]} s={[0.14, 0.085, 0.04]} r={[0, -0.7, 0]} color={BLUSH} />
+                  <Blob p={[0.6, -0.28, 0.72]} s={[0.14, 0.085, 0.04]} r={[0, 0.7, 0]} color={BLUSH} />
 
-                  {/* MATA: oval hitam polos */}
+                  {/* mata hitam polos (lebih kecil, matte) + kacamata tipis */}
                   {[-1, 1].map((sd) => (
                     <group key={sd}>
                       <mesh
-                        position={[sd * eyeX * 0.99 + sd * lx, eyeY * 0.99 * blink + (blink < 1 ? -0.01 : 0), 0.89]}
+                        position={[sd * eyeX * 0.99 + sd * lx, eyeY * 0.99, 0.9]}
                         rotation={[0, sd * eyeRot, 0]}
-                        scale={[0.15, 0.2 * blink, 0.07]}
+                        scale={[0.13, 0.17 * blink, 0.06]}
                       >
                         <sphereGeometry args={[1, 32, 24]} />
-                        <meshStandardMaterial color={EYE} roughness={0.35} />
+                        <meshStandardMaterial color={EYE} roughness={0.5} />
                       </mesh>
-                      {/* bingkai kacamata tipis */}
                       <mesh position={[sd * eyeX * 1.012, eyeY * 1.012, 0.912]} rotation={[0, sd * eyeRot, 0]}>
-                        <torusGeometry args={[0.285, 0.026, 16, 56]} />
-                        <meshStandardMaterial color={GLASS} roughness={0.6} />
+                        <torusGeometry args={[0.27, 0.022, 16, 56]} />
+                        <meshStandardMaterial color={GLASS} roughness={0.7} />
                       </mesh>
                     </group>
                   ))}
-                  <mesh position={[0, -0.04, 0.985]} rotation={[0, 0, Math.PI / 2]}>
-                    <capsuleGeometry args={[0.022, 0.12, 6, 12]} />
-                    <meshStandardMaterial color={GLASS} roughness={0.6} />
+                  <mesh position={[0, -0.02, 0.985]} rotation={[0, 0, Math.PI / 2]}>
+                    <capsuleGeometry args={[0.018, 0.12, 6, 12]} />
+                    <meshStandardMaterial color={GLASS} roughness={0.7} />
                   </mesh>
 
                   {/* mulut kecil */}
-                  <Blob p={[0, -0.5, 0.855]} s={[0.07, 0.075 * mouth, 0.03]} color="#8a4a3c" />
+                  <Blob p={[0, -0.5, 0.855]} s={[0.065, 0.07 * mouth, 0.03]} color="#9a5446" />
 
-                  {/* TOPI MERAH */}
-                  <group position={[0, 0.34, 0]}>
-                    <mesh scale={[0.985, 0.76, 0.985]} castShadow>
+                  {/* TOPI MERAH: menempel pas di kepala, lidah tipis */}
+                  <group position={[0, 0.3, 0]}>
+                    <mesh scale={[0.975, 0.74, 0.975]} castShadow>
                       <sphereGeometry args={[1, 64, 36, 0, Math.PI * 2, 0, Math.PI / 2]} />
-                      <meshStandardMaterial color={CAP} roughness={0.7} />
+                      <meshStandardMaterial color={CAP} roughness={0.8} />
                     </mesh>
                     {[-0.15, 0.2].map((x, i) => (
-                      <mesh key={i} position={[x, 0, 0]} rotation={[0, Math.PI / 2, 0]} scale={[0.995, 0.775, 1]}>
-                        <torusGeometry args={[1, 0.028, 12, 72, Math.PI]} />
-                        <meshStandardMaterial color="#f6efe4" roughness={0.8} />
+                      <mesh key={i} position={[x, 0, 0]} rotation={[0, Math.PI / 2, 0]} scale={[0.972, 0.745, 1]}>
+                        <torusGeometry args={[1, 0.022, 12, 72, Math.PI]} />
+                        <meshStandardMaterial color={WHITE} roughness={0.85} />
                       </mesh>
                     ))}
-                    <group position={[0, -0.02, 0.06]} rotation={[0.1, 0, 0]}>
-                      <mesh scale={[1, 1, 1.3]} castShadow>
-                        <cylinderGeometry args={[0.99, 0.99, 0.09, 64, 1, false, -Math.PI / 2, Math.PI]} />
-                        <meshStandardMaterial color={CAP_DARK} roughness={0.7} />
+                    <group position={[0, -0.02, 0.04]} rotation={[0.1, 0, 0]}>
+                      <mesh scale={[1, 1, 1.18]} castShadow>
+                        <cylinderGeometry args={[0.985, 0.985, 0.06, 64, 1, false, -Math.PI / 2, Math.PI]} />
+                        <meshStandardMaterial color={CAP_DARK} roughness={0.8} />
                       </mesh>
                     </group>
                   </group>
@@ -208,7 +195,6 @@ jobs:
             );
           };
 
-          // pseudo-random stabil
           const rnd = (i: number) => {
             const x = Math.sin(i * 127.1 + 311.7) * 43758.5453;
             return x - Math.floor(x);
@@ -216,38 +202,26 @@ jobs:
 
           const SPEED = 1.1;
 
-          // tanah polos; bercak halus & rumput kecil hanya sebagai penanda gerak
+          // tanah polos halus; hanya rumput kecil sebagai penanda gerak
           const World: React.FC = () => {
             const f = useCurrentFrame();
             const {fps} = useVideoConfig();
             const z = -(f / fps) * SPEED;
 
-            const patches = Array.from({length: 60}, (_, i) => ({
-              x: (rnd(i * 5 + 400) - 0.5) * 22,
-              z: -30 + rnd(i * 5 + 401) * 50,
-              s: 0.6 + rnd(i * 5 + 402) * 1.3,
-              c: i % 2 === 0 ? "#9fab66" : "#b3bd7b",
-            }));
-            const tufts = Array.from({length: 45}, (_, i) => ({
-              x: (rnd(i * 7 + 900) - 0.5) * 20,
-              z: -30 + rnd(i * 7 + 901) * 50,
-              s: 0.8 + rnd(i * 7 + 902) * 0.8,
+            const tufts = Array.from({length: 70}, (_, i) => ({
+              x: (rnd(i * 7 + 900) - 0.5) * 24,
+              z: -34 + rnd(i * 7 + 901) * 56,
+              s: 0.9 + rnd(i * 7 + 902) * 0.9,
             }));
 
             return (
               <group position={[0, 0, z]}>
-                {patches.map((p, i) => (
-                  <mesh key={"a" + i} rotation={[-Math.PI / 2, 0, 0]} position={[p.x, 0.004, p.z]} scale={[p.s * 1.7, p.s, 1]}>
-                    <circleGeometry args={[1, 32]} />
-                    <meshStandardMaterial color={p.c} roughness={1} />
-                  </mesh>
-                ))}
                 {tufts.map((p, i) => (
-                  <group key={"c" + i} position={[p.x, 0, p.z]} scale={p.s}>
+                  <group key={i} position={[p.x, 0, p.z]} scale={p.s}>
                     {[-1, 0, 1].map((k) => (
                       <mesh key={k} position={[k * 0.05, 0.12, 0]} rotation={[0, 0, k * -0.25]}>
-                        <coneGeometry args={[0.03, 0.25, 6]} />
-                        <meshStandardMaterial color={k === 0 ? "#8da25a" : "#9db366"} roughness={1} />
+                        <coneGeometry args={[0.03, 0.26, 6]} />
+                        <meshStandardMaterial color={k === 0 ? "#8fa65a" : "#9fb768"} roughness={1} />
                       </mesh>
                     ))}
                   </group>
@@ -259,14 +233,14 @@ jobs:
           const Scene: React.FC = () => (
             <>
               <color attach="background" args={["#9fcbea"]} />
-              <fog attach="fog" args={["#bcdcee", 16, 48]} />
+              <fog attach="fog" args={["#bcdcee", 18, 55]} />
 
-              {/* cahaya datar & lembut seperti referensi */}
-              <ambientLight intensity={1.25} />
-              <hemisphereLight args={["#e8f4ff", "#9aa468", 0.9]} />
+              {/* cahaya datar, terang, hangat: tidak ada sisi gelap seperti referensi */}
+              <ambientLight intensity={1.5} />
+              <hemisphereLight args={["#ffffff", "#f0dcc0", 1.4]} />
               <directionalLight
-                position={[-5, 9, 6]}
-                intensity={1.6}
+                position={[-4, 9, 8]}
+                intensity={1.1}
                 castShadow
                 shadow-mapSize-width={2048}
                 shadow-mapSize-height={2048}
@@ -275,19 +249,18 @@ jobs:
                 shadow-camera-top={7}
                 shadow-camera-bottom={-7}
                 shadow-bias={-0.0004}
-                shadow-radius={6}
+                shadow-radius={8}
               />
 
-              {/* TANAH POLOS */}
               <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-                <planeGeometry args={[400, 400]} />
-                <meshStandardMaterial color="#a8b46f" roughness={1} />
+                <planeGeometry args={[500, 500]} />
+                <meshStandardMaterial color="#a9b673" roughness={1} />
               </mesh>
 
-              {/* bayangan blob lembut besar di bawah karakter */}
-              <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0.1, 0.012, 0.05]} scale={[1.35, 0.9, 1]}>
+              {/* bayangan blob lembut */}
+              <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0.1, 0.012, 0.05]} scale={[1.4, 0.9, 1]}>
                 <circleGeometry args={[0.95, 56]} />
-                <meshBasicMaterial color="#5f6b35" transparent opacity={0.28} />
+                <meshBasicMaterial color="#6d7a40" transparent opacity={0.3} />
               </mesh>
 
               <World />
@@ -295,17 +268,18 @@ jobs:
             </>
           );
 
-          export const WalkSoft: React.FC = () => (
+          export const WalkV2: React.FC = () => (
             <AbsoluteFill style={{backgroundColor: "#9fcbea"}}>
               <ThreeCanvas
                 width={1080}
                 height={1920}
                 shadows
+                flat
                 camera={{
                   position: [0, 1.9, 10.5],
                   fov: 35,
                   near: 0.1,
-                  far: 120,
+                  far: 130,
                   rotation: [-0.03, 0, 0],
                 }}
                 gl={{antialias: true, powerPreference: "high-performance"}}
@@ -319,12 +293,12 @@ jobs:
           cat > src/Root.tsx <<'EOF'
           import React from "react";
           import { Composition } from "remotion";
-          import { WalkSoft } from "./videos/walksoft/WalkSoft";
+          import { WalkV2 } from "./videos/walkv2/WalkV2";
 
           export const Root: React.FC = () => (
             <Composition
-              id="WalkSoft"
-              component={WalkSoft}
+              id="WalkV2"
+              component={WalkV2}
               durationInFrames={300}
               fps={30}
               width={1080}
@@ -333,11 +307,28 @@ jobs:
           );
           EOF
 
-      - name: Render soft 3D walking animation
+      - name: Render check frame (PNG)
         working-directory: project/studio
         run: |
           mkdir -p out
-          npx remotion render src/index.ts WalkSoft out/jalan-3d-soft-10s.mp4 \
+          npx remotion still src/index.ts WalkV2 out/cek-frame.png \
+            --frame=45 \
+            --scale=0.75 \
+            --gl=swangle \
+            --timeout=180000
+
+      - name: Upload check frame
+        uses: actions/upload-artifact@v4
+        with:
+          name: cek-frame
+          path: project/studio/out/cek-frame.png
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Render 3D walking animation
+        working-directory: project/studio
+        run: |
+          npx remotion render src/index.ts WalkV2 out/jalan-3d-v2-10s.mp4 \
             --frames=0-299 \
             --codec=h264 \
             --crf=18 \
@@ -349,7 +340,7 @@ jobs:
       - name: Upload MP4
         uses: actions/upload-artifact@v4
         with:
-          name: jalan-3d-soft-10s
-          path: project/studio/out/jalan-3d-soft-10s.mp4
+          name: jalan-3d-v2-10s
+          path: project/studio/out/jalan-3d-v2-10s.mp4
           if-no-files-found: error
           retention-days: 7
