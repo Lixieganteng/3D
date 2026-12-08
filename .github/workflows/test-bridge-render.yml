@@ -1,5 +1,5 @@
 
-name: Test 3D Cartoon Bridge Render
+name: Test 3D Cartoon Bridge - 5 Seconds
 
 on:
   workflow_dispatch:
@@ -29,11 +29,12 @@ jobs:
         working-directory: project/studio
         run: node scripts/get-models.mjs
 
-      - name: Render test video
+      - name: Render first 5 seconds only
         working-directory: project/studio
         run: |
           mkdir -p out
           npx remotion render src/index.ts BridgeShort out/bridge-test.mp4 \
+            --frames=0-149 \
             --codec=h264 \
             --crf=22 \
             --scale=0.5 \
