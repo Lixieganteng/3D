@@ -1,4 +1,4 @@
-name: Cartoon Character - 5 Seconds
+name: 3D Character Walking - 10 Seconds
 
 on:
   workflow_dispatch:
@@ -6,7 +6,7 @@ on:
 jobs:
   render:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
 
     steps:
       - name: Checkout animation project
@@ -26,20 +26,21 @@ jobs:
         working-directory: project/studio
         run: npm install
 
-      - name: Create cartoon scene
+      - name: Create 3D walking scene
         working-directory: project/studio
         shell: bash
         run: |
-          mkdir -p src/videos/cartoon
+          mkdir -p src/videos/walk3d
 
-          cat > src/videos/cartoon/Cartoon.tsx <<'EOF'
+          cat > src/videos/walk3d/Walk3D.tsx <<'EOF'
           import React from "react";
-          import { AbsoluteFill, useCurrentFrame, useVideoConfig, interpolate, spring } from "remotion";
+          import { ThreeCanvas } from "@remotion/three";
+          import { AbsoluteFill, useCurrentFrame, useVideoConfig } from "remotion";
 
           // ---------- WARNA ----------
-          const OUT = "#1a1210";
+          const OL = "#1a1210";
           const SKIN = "#fdf0dc";
-          const SKIN_SHADE = "#f2d9b8";
+          const SKIN_DARK = "#eccaa4";
           const CAP = "#e8472f";
           const CAP_DARK = "#c93a25";
           const SHIRT = "#2f6fe0";
@@ -50,39 +51,63 @@ jobs:
           const BLUSH = "#f4a39a";
           const GLASS = "#3a2a22";
 
-          // Garis dengan outline hitam tebal (gaya kartun vektor)
-          const OLine: React.FC<{
-            x1: number; y1: number; x2: number; y2: number; w: number; color: string; o?: number;
-          }> = ({x1, y1, x2, y2, w, color, o = 10}) => (
-            <>
-              <line x1={x1} y1={y1} x2={x2} y2={y2} stroke={OUT} strokeWidth={w + o * 2} strokeLinecap="round" />
-              <line x1={x1} y1={y1} x2={x2} y2={y2} stroke={color} strokeWidth={w} strokeLinecap="round" />
-            </>
+          type V3 = [number, number, number];
+
+          // Bola/ellipsoid + outline hitam (inverted hull) ala kartun 3D
+          const Blob: React.FC<{
+            p?: V3; s?: V3; r?: V3; color: string; outline?: boolean; ol?: number;
+          }> = ({p = [0, 0, 0], s = [1, 1, 1], r = [0, 0, 0], color, outline = true, ol = 0.05}) => (
+            <group position={p} rotation={r}>
+              <mesh scale={s} castShadow>
+                <sphereGeometry args={[1, 40, 30]} />
+                <meshStandardMaterial color={color} roughness={0.7} />
+              </mesh>
+              {outline && (
+                <mesh scale={[s[0] + ol, s[1] + ol, s[2] + ol]}>
+                  <sphereGeometry args={[1, 32, 24]} />
+                  <meshBasicMaterial color={OL} side={1} />
+                </mesh>
+              )}
+            </group>
           );
 
-          const Shoe: React.FC<{x: number; y: number; flip?: boolean; rot?: number}> = ({x, y, flip, rot = 0}) => (
-            <g transform={`translate(${x} ${y}) rotate(${rot}) scale(${flip ? -1 : 1} 1)`}>
-              <path
-                d="M-62 -10 Q-60 -44 -12 -48 L30 -42 Q72 -36 74 -6 L74 16 L-62 16 Z"
-                fill={SHOE} stroke={OUT} strokeWidth={10} strokeLinejoin="round"
-              />
-              <path d="M-6 -36 L28 -20" stroke="#ffffff" strokeWidth={8} strokeLinecap="round" />
-              <path
-                d="M-66 10 L78 10 L78 30 Q78 36 72 36 L-60 36 Q-66 36 -66 30 Z"
-                fill="#ffffff" stroke={OUT} strokeWidth={10} strokeLinejoin="round"
-              />
-            </g>
+          const Capsule: React.FC<{
+            p?: V3; radius: number; length: number; color: string; ol?: number;
+          }> = ({p = [0, 0, 0], radius, length, color, ol = 0.035}) => (
+            <group position={p}>
+              <mesh castShadow>
+                <capsuleGeometry args={[radius, length, 8, 20]} />
+                <meshStandardMaterial color={color} roughness={0.7} />
+              </mesh>
+              <mesh>
+                <capsuleGeometry args={[radius + ol, length, 8, 20]} />
+                <meshBasicMaterial color={OL} side={1} />
+              </mesh>
+            </group>
           );
 
-          const Arm: React.FC<{side: 1 | -1; angle: number}> = ({side, angle}) => {
-            const px = 100 * side;
+          const Leg: React.FC<{x: number; phase: number}> = ({x, phase}) => {
+            const swing = -Math.sin(phase) * 0.6;
+            const lift = Math.max(0, Math.cos(phase)) * 0.12;
             return (
-              <g transform={`rotate(${angle} ${px} 1150)`}>
-                <OLine x1={px} y1={1150} x2={165 * side} y2={1225} w={58} color={SHIRT} />
-                <OLine x1={165 * side} y1={1225} x2={150 * side} y2={1288} w={32} color={SKIN} />
-                <circle cx={150 * side} cy={1306} r={34} fill={SKIN} stroke={OUT} strokeWidth={10} />
-                <path d={`M${(138) * side} 1318 L${(136) * side} 1334 M${(152) * side} 1322 L${(152) * side} 1338`} stroke={OUT} strokeWidth={5} strokeLinecap="round" />
-              </g>
+              <group position={[x, 0.72 + lift, 0]} rotation={[swing, 0, 0]}>
+                <Capsule p={[0, -0.24, 0]} radius={0.15} length={0.2} color={PANTS} />
+                <group position={[0, -0.56, 0.02]} rotation={[-swing * 0.75, 0, 0]}>
+                  <Blob p={[0, 0, 0.1]} s={[0.2, 0.11, 0.3]} color={SHOE} />
+                  <Blob p={[0, -0.09, 0.1]} s={[0.21, 0.04, 0.31]} color="#ffffff" ol={0.03} />
+                </group>
+              </group>
+            );
+          };
+
+          const Arm: React.FC<{side: 1 | -1; phase: number}> = ({side, phase}) => {
+            const swing = Math.sin(phase) * 0.55;
+            return (
+              <group position={[0.6 * side, 1.12, 0]} rotation={[swing, 0, 0.22 * side]}>
+                <Capsule p={[0, -0.14, 0]} radius={0.15} length={0.1} color={SHIRT} />
+                <Capsule p={[0, -0.42, 0]} radius={0.085} length={0.18} color={SKIN} />
+                <Blob p={[0, -0.64, 0]} s={[0.13, 0.13, 0.13]} color={SKIN} ol={0.035} />
+              </group>
             );
           };
 
@@ -91,156 +116,255 @@ jobs:
             const {fps} = useVideoConfig();
             const t = f / fps;
 
-            // muncul dengan pantulan
-            const pop = spring({frame: f, fps, config: {damping: 8, stiffness: 120, mass: 0.7}});
-            const sy = pop * (1 + Math.sin(t * Math.PI * 2 * 1.8) * 0.012);
-            const sx = pop * (1 - Math.sin(t * Math.PI * 2 * 1.8) * 0.008);
+            const phase = t * Math.PI * 2 * 1.1; // 1.1 siklus langkah per detik
 
-            // bobbing badan atas
-            const bob = Math.sin(t * Math.PI * 2 * 1.8) * 9;
-            const headBob = Math.sin(t * Math.PI * 2 * 1.8 - 0.6) * 6;
-            const tilt = Math.sin(t * 2.0) * 3;
+            // badan turun saat kaki terbuka lebar + pantulan kecil
+            const hipDrop = -0.56 * (1 - Math.cos(0.6 * Math.abs(Math.sin(phase))));
+            const bounce = Math.abs(Math.cos(phase)) * 0.03;
+            const twist = Math.sin(phase) * 0.07;
+            const sway = Math.sin(phase) * 0.025;
+
+            // kepala goyang mengikuti langkah
+            const headRoll = Math.sin(phase) * 0.04;
+            const headNod = Math.cos(phase * 2) * 0.03;
 
             // kedip
-            const m = f % 66;
-            const blink = m > 58 && m < 63 ? 0.08 : 1;
+            const m = f % 78;
+            const blink = m > 70 && m < 75 ? 0.08 : 1;
 
-            // arah pandang pupil (setelah muncul)
-            const look = interpolate(f, [28, 40], [0, 1], {extrapolateLeft: "clamp", extrapolateRight: "clamp"});
-            const px = Math.sin(t * 1.7) * 16 * look;
-            const py = Math.cos(t * 1.3) * 6 * look;
+            // pupil melirik pelan
+            const px = Math.sin(t * 1.4) * 0.03;
 
-            // mulut "oh" yang bergerak
-            const mouthRy = 42 + Math.sin(t * 7) * 6;
-            const mouthRx = 34 + Math.sin(t * 7 + 1) * 3;
-
-            // alis naik-turun
-            const brow = Math.sin(t * 3) * 4 - 4;
-
-            // lengan goyang
-            const armL = Math.sin(t * 5) * 4;
-            const armR = Math.sin(t * 5 + 1.5) * 4;
-
-            // bayangan
-            const shadowS = 1 - bob / 200;
+            // mulut sedikit bergerak
+            const mouth = 1 + Math.sin(phase * 2) * 0.1;
 
             return (
-              <g transform={`translate(540 1500) scale(${sx} ${sy}) translate(0 -1500)`}>
-                {/* bayangan tanah */}
-                <ellipse cx={0} cy={1500} rx={250 * shadowS} ry={34} fill="#000" opacity={0.28} />
-
+              <group position={[0, hipDrop + bounce, 0]} rotation={[0.03, -twist, sway]}>
                 {/* KAKI */}
-                <OLine x1={-50} y1={1290} x2={-175} y2={1468} w={50} color={PANTS} />
-                <OLine x1={55} y1={1290} x2={135} y2={1430} w={50} color={PANTS} />
-                <Shoe x={-198} y={1478} rot={-6} />
-                <Shoe x={170} y={1442} flip rot={4} />
+                <Leg x={-0.22} phase={phase} />
+                <Leg x={0.22} phase={phase + Math.PI} />
 
-                <g transform={`translate(0 ${bob})`}>
-                  {/* KAOS */}
-                  <path
-                    d="M-95 1110 L95 1110 L112 1300 Q0 1335 -112 1300 Z"
-                    fill={SHIRT} stroke={OUT} strokeWidth={10} strokeLinejoin="round"
-                  />
-                  <path d="M-110 1276 Q0 1312 110 1276 L112 1300 Q0 1335 -112 1300 Z" fill={SHIRT_DARK} />
-                  <path d="M-38 1112 L0 1160 L38 1112 Z" fill="#ffffff" stroke={OUT} strokeWidth={8} strokeLinejoin="round" />
-                  <circle cx={-8} cy={1215} r={11} fill="#fff" />
-                  <circle cx={-14} cy={1262} r={11} fill="#fff" />
+                {/* KAOS */}
+                <Blob p={[0, 0.92, 0]} s={[0.5, 0.45, 0.38]} color={SHIRT} />
+                <Blob p={[0, 0.57, 0.01]} s={[0.5, 0.1, 0.385]} color={SHIRT_DARK} ol={0.03} />
+                <Blob p={[0, 1.3, 0.3]} s={[0.17, 0.09, 0.07]} color="#ffffff" ol={0.03} />
+                <Blob p={[0, 1.0, 0.37]} s={[0.04, 0.04, 0.025]} color="#ffffff" outline={false} />
+                <Blob p={[0, 0.8, 0.38]} s={[0.04, 0.04, 0.025]} color="#ffffff" outline={false} />
 
-                  {/* LENGAN */}
-                  <Arm side={-1} angle={armL} />
-                  <Arm side={1} angle={armR} />
+                {/* LENGAN */}
+                <Arm side={-1} phase={phase} />
+                <Arm side={1} phase={phase + Math.PI} />
 
-                  {/* KEPALA */}
-                  <g transform={`translate(0 ${headBob - bob * 0.4}) rotate(${tilt} 0 1000)`}>
-                    {/* wajah */}
-                    <circle cx={0} cy={905} r={205} fill={SKIN} stroke={OUT} strokeWidth={12} />
-                    <path d="M-150 1040 Q0 1130 150 1040 Q120 1100 0 1110 Q-120 1100 -150 1040 Z" fill={SKIN_SHADE} opacity={0.6} />
+                {/* KEPALA */}
+                <group position={[0, 1.9, 0]} rotation={[headNod, twist * 1.6, headRoll]}>
+                  {/* telinga */}
+                  <Blob p={[-0.94, -0.05, 0]} s={[0.1, 0.16, 0.1]} color={SKIN_DARK} ol={0.035} />
+                  <Blob p={[0.94, -0.05, 0]} s={[0.1, 0.16, 0.1]} color={SKIN_DARK} ol={0.035} />
 
-                    {/* rambut samping */}
-                    <path d="M-200 880 Q-205 960 -170 1005 Q-178 930 -150 870 Z" fill={HAIR} />
-                    <path d="M200 880 Q205 960 170 1005 Q178 930 150 870 Z" fill={HAIR} />
+                  {/* wajah */}
+                  <Blob s={[0.95, 0.9, 0.9]} color={SKIN} ol={0.055} />
 
-                    {/* pipi */}
-                    <ellipse cx={-148} cy={1005} rx={44} ry={28} fill={BLUSH} opacity={0.65} />
-                    <ellipse cx={148} cy={1012} rx={44} ry={28} fill={BLUSH} opacity={0.65} />
+                  {/* rambut samping */}
+                  <Blob p={[-0.8, 0.22, 0.2]} s={[0.15, 0.22, 0.25]} color={HAIR} outline={false} />
+                  <Blob p={[0.8, 0.22, 0.2]} s={[0.15, 0.22, 0.25]} color={HAIR} outline={false} />
 
-                    {/* kacamata + mata */}
-                    <g transform={`translate(0 935) scale(1 ${blink}) translate(0 -935)`}>
-                      <circle cx={-82} cy={935} r={72} fill="#ffffff" stroke={GLASS} strokeWidth={14} />
-                      <circle cx={82} cy={935} r={72} fill="#ffffff" stroke={GLASS} strokeWidth={14} />
-                      <circle cx={-82 + px} cy={940 + py} r={32} fill="#3d2418" />
-                      <circle cx={82 + px} cy={940 + py} r={32} fill="#3d2418" />
-                      <circle cx={-70 + px} cy={926 + py} r={10} fill="#ffffff" />
-                      <circle cx={94 + px} cy={926 + py} r={10} fill="#ffffff" />
-                    </g>
-                    <path d="M-12 930 Q0 922 12 930" stroke={GLASS} strokeWidth={12} fill="none" strokeLinecap="round" />
+                  {/* pipi */}
+                  <Blob p={[-0.55, -0.3, 0.64]} s={[0.15, 0.09, 0.04]} r={[0, -0.6, 0]} color={BLUSH} outline={false} />
+                  <Blob p={[0.55, -0.3, 0.64]} s={[0.15, 0.09, 0.04]} r={[0, 0.6, 0]} color={BLUSH} outline={false} />
 
-                    {/* alis */}
-                    <path d={`M-140 ${862 + brow} Q-80 ${842 + brow} -30 ${866 + brow}`} stroke="#6b4a30" strokeWidth={14} fill="none" strokeLinecap="round" />
-                    <path d={`M30 ${866 + brow} Q80 ${842 + brow} 140 ${862 + brow}`} stroke="#6b4a30" strokeWidth={14} fill="none" strokeLinecap="round" />
+                  {/* kacamata + mata */}
+                  {[-0.31, 0.31].map((x, i) => (
+                    <group key={i} position={[x, -0.08, 0]}>
+                      <mesh position={[0, 0, 0.8]} scale={[0.25, 0.25 * blink, 0.1]}>
+                        <sphereGeometry args={[1, 32, 24]} />
+                        <meshStandardMaterial color="#ffffff" roughness={0.3} />
+                      </mesh>
+                      <mesh position={[px, -0.01, 0.89]} scale={[0.115, 0.115 * blink, 0.04]}>
+                        <sphereGeometry args={[1, 24, 20]} />
+                        <meshStandardMaterial color="#3d2418" roughness={0.3} />
+                      </mesh>
+                      <mesh position={[px + 0.04, 0.03, 0.93]} scale={[0.035, 0.035 * blink, 0.02]}>
+                        <sphereGeometry args={[1, 12, 12]} />
+                        <meshBasicMaterial color="#ffffff" />
+                      </mesh>
+                      <mesh position={[0, 0, 0.87]}>
+                        <torusGeometry args={[0.27, 0.035, 12, 40]} />
+                        <meshStandardMaterial color={GLASS} roughness={0.5} />
+                      </mesh>
+                    </group>
+                  ))}
+                  <mesh position={[0, -0.05, 0.88]} rotation={[0, 0, Math.PI / 2]}>
+                    <capsuleGeometry args={[0.025, 0.1, 4, 8]} />
+                    <meshStandardMaterial color={GLASS} />
+                  </mesh>
 
-                    {/* hidung */}
-                    <path d="M4 985 Q22 990 14 1010" stroke="#d9a07a" strokeWidth={8} fill="none" strokeLinecap="round" />
+                  {/* hidung */}
+                  <Blob p={[0.03, -0.24, 0.86]} s={[0.05, 0.06, 0.05]} color="#e3b08c" outline={false} />
 
-                    {/* mulut terbuka */}
-                    <ellipse cx={0} cy={1068} rx={mouthRx} ry={mouthRy} fill="#5a1f22" stroke={OUT} strokeWidth={9} />
-                    <ellipse cx={0} cy={1068 + mouthRy * 0.5} rx={mouthRx * 0.62} ry={mouthRy * 0.36} fill="#f07a7a" />
+                  {/* mulut */}
+                  <Blob p={[0, -0.47, 0.77]} s={[0.1, 0.12 * mouth, 0.05]} color="#5a1f22" outline={false} />
+                  <Blob p={[0, -0.51, 0.79]} s={[0.06, 0.05 * mouth, 0.03]} color="#f07a7a" outline={false} />
 
-                    {/* TOPI */}
-                    <path d="M-218 868 Q-222 690 0 684 Q222 690 218 868 Z" fill={CAP} stroke={OUT} strokeWidth={12} strokeLinejoin="round" />
-                    <path d="M-170 800 Q-120 705 -40 692 Q-130 740 -170 800 Z" fill={CAP_DARK} opacity={0.35} />
-                    <path d="M-12 690 Q-26 770 -22 850" stroke="#ffffff" strokeWidth={13} fill="none" strokeLinecap="round" />
-                    <path d="M52 692 Q58 770 56 850" stroke="#ffffff" strokeWidth={13} fill="none" strokeLinecap="round" />
-                    <ellipse cx={-80} cy={712} rx={52} ry={14} fill="#ffffff" opacity={0.55} />
-                    {/* brim */}
-                    <path d="M-240 852 Q0 800 244 870" stroke={OUT} strokeWidth={46} fill="none" strokeLinecap="round" />
-                    <path d="M-240 852 Q0 800 244 870" stroke={CAP} strokeWidth={26} fill="none" strokeLinecap="round" />
-                  </g>
-                </g>
-              </g>
+                  {/* TOPI MERAH */}
+                  <group position={[0, 0.38, 0]}>
+                    {/* kubah */}
+                    <mesh scale={[0.9, 0.66, 0.9]} castShadow>
+                      <sphereGeometry args={[1, 40, 24, 0, Math.PI * 2, 0, Math.PI / 2]} />
+                      <meshStandardMaterial color={CAP} roughness={0.55} />
+                    </mesh>
+                    <mesh scale={[0.95, 0.71, 0.95]}>
+                      <sphereGeometry args={[1, 32, 20, 0, Math.PI * 2, 0, Math.PI / 2]} />
+                      <meshBasicMaterial color={OL} side={1} />
+                    </mesh>
+                    {/* garis putih */}
+                    {[-0.14, 0.2].map((x, i) => (
+                      <mesh key={i} position={[x, 0, 0]} rotation={[0, Math.PI / 2, 0]} scale={[0.915, 0.675, 1]}>
+                        <torusGeometry args={[1, 0.022, 8, 48, Math.PI]} />
+                        <meshStandardMaterial color="#ffffff" roughness={0.5} />
+                      </mesh>
+                    ))}
+                    {/* lidah topi */}
+                    <group position={[0, -0.02, 0.05]} rotation={[0.12, 0, 0]}>
+                      <mesh scale={[1, 1, 1.3]} castShadow>
+                        <cylinderGeometry args={[0.93, 0.93, 0.07, 48, 1, false, -Math.PI / 2, Math.PI]} />
+                        <meshStandardMaterial color={CAP} roughness={0.55} />
+                      </mesh>
+                      <mesh scale={[1.04, 1.7, 1.38]}>
+                        <cylinderGeometry args={[0.93, 0.93, 0.07, 48, 1, false, -Math.PI / 2, Math.PI]} />
+                        <meshBasicMaterial color={OL} side={1} />
+                      </mesh>
+                    </group>
+                  </group>
+                </group>
+              </group>
             );
           };
 
-          export const CartoonFive: React.FC = () => (
-            <AbsoluteFill style={{backgroundColor: "#1c120b"}}>
-              <svg width="100%" height="100%" viewBox="0 0 1080 1920" xmlns="http://www.w3.org/2000/svg">
-                <defs>
-                  <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0" stopColor="#120b07" />
-                    <stop offset="1" stopColor="#2a1b10" />
-                  </linearGradient>
-                  <linearGradient id="ground" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0" stopColor="#5a3f26" />
-                    <stop offset="1" stopColor="#2e2014" />
-                  </linearGradient>
-                  <radialGradient id="spot" cx="0.5" cy="0.45" r="0.6">
-                    <stop offset="0" stopColor="#ffffff" stopOpacity="0.16" />
-                    <stop offset="1" stopColor="#ffffff" stopOpacity="0" />
-                  </radialGradient>
-                </defs>
+          // pseudo-random stabil
+          const rnd = (i: number) => {
+            const x = Math.sin(i * 127.1 + 311.7) * 43758.5453;
+            return x - Math.floor(x);
+          };
 
-                <rect width="1080" height="1920" fill="url(#bg)" />
-                {/* TANAH SAJA */}
-                <rect x="0" y="1130" width="1080" height="790" fill="url(#ground)" />
-                <rect x="0" y="1126" width="1080" height="8" fill="#6d4e31" opacity={0.6} />
-                <rect width="1080" height="1920" fill="url(#spot)" />
+          const SPEED = 1.45; // satuan dunia per detik
 
-                <Character />
-              </svg>
+          const World: React.FC = () => {
+            const f = useCurrentFrame();
+            const {fps} = useVideoConfig();
+            const z = -(f / fps) * SPEED * -1 * -1; // dunia bergerak menjauh dari kamera
+
+            const pebbles = Array.from({length: 150}, (_, i) => ({
+              x: (rnd(i * 3 + 1) - 0.5) * 18,
+              z: -26 + rnd(i * 3 + 2) * 50,
+              s: 0.05 + rnd(i * 3 + 3) * 0.13,
+              c: ["#9c8062", "#c9ac84", "#7a6148"][i % 3],
+            }));
+            const patches = Array.from({length: 45}, (_, i) => ({
+              x: (rnd(i * 5 + 400) - 0.5) * 16,
+              z: -26 + rnd(i * 5 + 401) * 50,
+              s: 0.4 + rnd(i * 5 + 402) * 0.9,
+              c: i % 2 === 0 ? "#9d7a4f" : "#c29a68",
+            }));
+            const tufts = Array.from({length: 40}, (_, i) => ({
+              x: (rnd(i * 7 + 900) - 0.5) * 16,
+              z: -26 + rnd(i * 7 + 901) * 50,
+              s: 0.7 + rnd(i * 7 + 902) * 0.7,
+            }));
+
+            return (
+              <group position={[0, 0, z]}>
+                {patches.map((p, i) => (
+                  <mesh key={"a" + i} rotation={[-Math.PI / 2, 0, 0]} position={[p.x, 0.004, p.z]} scale={[p.s * 1.6, p.s, 1]}>
+                    <circleGeometry args={[1, 24]} />
+                    <meshStandardMaterial color={p.c} roughness={1} />
+                  </mesh>
+                ))}
+                {pebbles.map((p, i) => (
+                  <mesh key={"b" + i} position={[p.x, p.s * 0.4, p.z]} scale={[p.s, p.s * 0.65, p.s]} castShadow>
+                    <dodecahedronGeometry args={[1, 0]} />
+                    <meshStandardMaterial color={p.c} roughness={1} />
+                  </mesh>
+                ))}
+                {tufts.map((p, i) => (
+                  <group key={"c" + i} position={[p.x, 0, p.z]} scale={p.s}>
+                    {[-1, 0, 1].map((k) => (
+                      <mesh key={k} position={[k * 0.05, 0.13, 0]} rotation={[0, 0, k * -0.25]}>
+                        <coneGeometry args={[0.03, 0.28, 5]} />
+                        <meshStandardMaterial color={k === 0 ? "#7da24f" : "#93b45c"} roughness={1} />
+                      </mesh>
+                    ))}
+                  </group>
+                ))}
+              </group>
+            );
+          };
+
+          const Scene: React.FC = () => (
+            <>
+              <color attach="background" args={["#a9d3ee"]} />
+              <fog attach="fog" args={["#cfe3ee", 12, 34]} />
+
+              <ambientLight intensity={0.9} />
+              <hemisphereLight args={["#e6f4ff", "#a98458", 0.8]} />
+              <directionalLight
+                position={[-4, 8, 6]}
+                intensity={2.2}
+                castShadow
+                shadow-mapSize-width={2048}
+                shadow-mapSize-height={2048}
+                shadow-camera-left={-6}
+                shadow-camera-right={6}
+                shadow-camera-top={6}
+                shadow-camera-bottom={-6}
+                shadow-bias={-0.0004}
+              />
+              <directionalLight position={[4, 3, -3]} intensity={0.45} />
+
+              {/* TANAH */}
+              <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+                <planeGeometry args={[300, 300]} />
+                <meshStandardMaterial color="#b08a5c" roughness={1} />
+              </mesh>
+
+              <World />
+              <Character />
+            </>
+          );
+
+          export const Walk3D: React.FC = () => (
+            <AbsoluteFill style={{backgroundColor: "#a9d3ee"}}>
+              <ThreeCanvas
+                width={1080}
+                height={1920}
+                shadows
+                camera={{
+                  position: [0, 1.65, 7.2],
+                  fov: 35,
+                  near: 0.1,
+                  far: 100,
+                  rotation: [-0.06, 0, 0],
+                }}
+                gl={{antialias: true, powerPreference: "high-performance"}}
+              >
+                <Scene />
+              </ThreeCanvas>
             </AbsoluteFill>
           );
           EOF
 
+          # dunia bergerak menjauh dari kamera: z = -(detik * kecepatan)
+          sed -i 's/const z = -(f \/ fps) \* SPEED \* -1 \* -1;.*/const z = -(f \/ fps) * SPEED;/' src/videos/walk3d/Walk3D.tsx
+
           cat > src/Root.tsx <<'EOF'
           import React from "react";
           import { Composition } from "remotion";
-          import { CartoonFive } from "./videos/cartoon/Cartoon";
+          import { Walk3D } from "./videos/walk3d/Walk3D";
 
           export const Root: React.FC = () => (
             <Composition
-              id="CartoonFive"
-              component={CartoonFive}
-              durationInFrames={150}
+              id="Walk3D"
+              component={Walk3D}
+              durationInFrames={300}
               fps={30}
               width={1080}
               height={1920}
@@ -248,21 +372,23 @@ jobs:
           );
           EOF
 
-      - name: Render cartoon animation
+      - name: Render 3D walking animation
         working-directory: project/studio
         run: |
           mkdir -p out
-          npx remotion render src/index.ts CartoonFive out/kartun-5s.mp4 \
-            --frames=0-149 \
+          npx remotion render src/index.ts Walk3D out/jalan-3d-10s.mp4 \
+            --frames=0-299 \
             --codec=h264 \
             --crf=18 \
-            --timeout=120000 \
+            --scale=0.75 \
+            --gl=swangle \
+            --timeout=180000 \
             --concurrency=2
 
       - name: Upload MP4
         uses: actions/upload-artifact@v4
         with:
-          name: kartun-5s
-          path: project/studio/out/kartun-5s.mp4
+          name: jalan-3d-10s
+          path: project/studio/out/jalan-3d-10s.mp4
           if-no-files-found: error
           retention-days: 7
