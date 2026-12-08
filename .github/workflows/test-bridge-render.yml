@@ -1,402 +1,70 @@
-name: 3D Cute Boy Walking v4 - Karakter Baru + Baju Biru
+name: Render 3D Chibi Video
 
 on:
+  push:
+    branches: [ main, master ]
   workflow_dispatch:
+    inputs:
+      res_x:
+        description: "Video Width (px)"
+        required: true
+        default: "1080"
+      res_y:
+        description: "Video Height (px)"
+        required: true
+        default: "1080"
+      frames:
+        description: "Total Frames (30fps -> 150 = 5s)"
+        required: true
+        default: "150"
+      samples:
+        description: "Cycles Render Samples (16=fast, 32=balanced, 64=high)"
+        required: true
+        default: "32"
 
 jobs:
-  render:
+  render-3d-video:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
 
     steps:
-      - name: Checkout animation project
+      - name: Checkout repository
         uses: actions/checkout@v4
-        with:
-          repository: EssouliAnas/claude-animated-shorts
-          path: project
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 20
-          cache: npm
-          cache-dependency-path: project/studio/package-lock.json
-
-      - name: Install dependencies
-        working-directory: project/studio
-        run: npm install
-
-      - name: Create cute boy 3D walking scene (v4)
-        working-directory: project/studio
-        shell: bash
+      - name: Install system dependencies for Blender headless
         run: |
-          mkdir -p src/videos/walkv4
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libxrender1 libxi6 libxxf86vm1 libxfixes3 libxkbcommon0 \
+            libgl1 libegl1 libsm6 xz-utils curl
 
-          cat > src/videos/walkv4/WalkV4.tsx <<'EOF'
-          import React from "react";
-          import { ThreeCanvas } from "@remotion/three";
-          import { AbsoluteFill, useCurrentFrame, useVideoConfig } from "remotion";
+      - name: Cache & Install Blender 4.2 LTS
+        id: blender-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/blender
+          key: blender-4.2.3-linux-x64
 
-          // ---------- PALET ----------
-          const SKIN = "#f3cba6";
-          const SKIN_DARK = "#e8b690";
-          const EAR_IN = "#eaa08a";
-          const HAIR = "#5b3a29";
-          const HAIR_LIGHT = "#6b4531";
-          const HAIR_DARK = "#4a2e20";
-          const BLUSH = "#f1a892";
-          const EYE = "#0b0807";
-          const MOUTH = "#241611";
-          // baju (dari referensi ke-2)
-          const SHIRT = "#2f6fe0";
-          const SHIRT_DARK = "#2559bd";
-          const PANTS = "#1f2f66";
-          const SHOE = "#ec4a33";
-          const WHITE = "#fbf5ea";
-
-          type V3 = [number, number, number];
-
-          const Blob: React.FC<{
-            p?: V3; s?: V3; r?: V3; color: string; rough?: number;
-          }> = ({p = [0, 0, 0], s = [1, 1, 1], r = [0, 0, 0], color, rough = 0.85}) => (
-            <mesh position={p} scale={s} rotation={r} castShadow receiveShadow>
-              <sphereGeometry args={[1, 64, 48]} />
-              <meshStandardMaterial color={color} roughness={rough} />
-            </mesh>
-          );
-
-          const Capsule: React.FC<{
-            p?: V3; radius: number; length: number; color: string;
-          }> = ({p = [0, 0, 0], radius, length, color}) => (
-            <mesh position={p} castShadow receiveShadow>
-              <capsuleGeometry args={[radius, length, 14, 40]} />
-              <meshStandardMaterial color={color} roughness={0.85} />
-            </mesh>
-          );
-
-          // Helai rambut: elips runcing yang mengikuti permukaan kepala
-          // phi = arah keliling (0 = depan), t0..t1 = sudut dari puncak kepala
-          const Lock: React.FC<{
-            phi: number; t0: number; t1: number; w: number;
-            th?: number; flare?: number; color?: string;
-          }> = ({phi, t0, t1, w, th = 0.075, flare = 0.14, color = HAIR}) => {
-            const R = 1.04;
-            const tc = (t0 + t1) / 2;
-            const h = (R * (t1 - t0)) / 2;
-            const rc = R * Math.cos(h / R) + 0.01;
-            return (
-              <group rotation={[0, phi, 0]}>
-                <mesh
-                  position={[0, Math.cos(tc) * rc, Math.sin(tc) * rc]}
-                  rotation={[tc - flare, 0, 0]}
-                  scale={[w, th, h * 1.08]}
-                  castShadow
-                >
-                  <sphereGeometry args={[1, 32, 24]} />
-                  <meshStandardMaterial color={color} roughness={0.75} />
-                </mesh>
-              </group>
-            );
-          };
-
-          // kaki pendek gemuk + sepatu merah
-          const Leg: React.FC<{x: number; phase: number}> = ({x, phase}) => {
-            const swing = -Math.sin(phase) * 0.5;
-            const lift = Math.max(0, Math.cos(phase)) * 0.1;
-            return (
-              <group position={[x, 0.54 + lift, 0]} rotation={[swing, 0, 0]}>
-                <Capsule p={[0, -0.17, 0]} radius={0.17} length={0.05} color={PANTS} />
-                <group position={[0, -0.4, 0.02]} rotation={[-swing * 0.8, 0, 0]}>
-                  <Blob p={[0, 0, 0.1]} s={[0.21, 0.11, 0.29]} color={SHOE} />
-                  <Blob p={[0, -0.09, 0.1]} s={[0.215, 0.04, 0.295]} color={WHITE} />
-                  <Blob p={[0, 0.06, 0.2]} s={[0.12, 0.03, 0.1]} color={WHITE} />
-                </group>
-              </group>
-            );
-          };
-
-          // lengan: lengan baju biru bulat + tangan bulat dengan jempol
-          const Arm: React.FC<{side: 1 | -1; phase: number}> = ({side, phase}) => {
-            const swing = Math.sin(phase) * 0.55;
-            return (
-              <group position={[0.55 * side, 1.06, 0]} rotation={[swing, 0, 0.3 * side]}>
-                <Blob p={[0, -0.02, 0]} s={[0.2, 0.2, 0.19]} color={SHIRT} />
-                <Capsule p={[0, -0.24, 0]} radius={0.115} length={0.1} color={SKIN} />
-                <Blob p={[0, -0.43, 0.01]} s={[0.17, 0.17, 0.17]} color={SKIN} />
-                <Blob p={[-0.06 * side, -0.4, 0.14]} s={[0.07, 0.07, 0.07]} color={SKIN} />
-              </group>
-            );
-          };
-
-          const Character: React.FC = () => {
-            const f = useCurrentFrame();
-            const {fps} = useVideoConfig();
-            const t = f / fps;
-
-            const phase = t * Math.PI * 2 * 1.25;
-
-            const hipDrop = -0.4 * (1 - Math.cos(0.5 * Math.abs(Math.sin(phase))));
-            const bounce = Math.abs(Math.cos(phase)) * 0.07;
-            const twist = Math.sin(phase) * 0.09;
-            const sway = Math.sin(phase) * 0.045;
-            const squash = 1 + Math.cos(phase * 2) * 0.018;
-
-            const headRoll = Math.sin(phase - 0.8) * 0.06;
-            const headNod = Math.cos(phase * 2 - 0.6) * 0.035;
-            const headY = Math.abs(Math.cos(phase - 0.6)) * 0.05;
-
-            // jambul-jambul atas kepala bergoyang
-            const sprig = Math.sin(phase - 1.2) * 0.18;
-
-            const m = f % 74;
-            const blink = m > 66 && m < 71 ? 0.1 : 1;
-            const smile = 1 + Math.sin(phase * 2) * 0.05;
-
-            const eyeX = 0.41;
-            const eyeY = -0.12;
-            const eyeRot = 0.43;
-
-            return (
-              <group position={[0, hipDrop + bounce, 0]} rotation={[0.03, -twist, sway]} scale={[1, squash, 1]}>
-                <Leg x={-0.23} phase={phase} />
-                <Leg x={0.23} phase={phase + Math.PI} />
-
-                {/* BADAN: kaos biru, kerah V putih, kancing, celana biru tua */}
-                <Blob p={[0, 0.82, 0]} s={[0.5, 0.37, 0.4]} color={SHIRT} />
-                <Blob p={[0, 0.58, 0.01]} s={[0.5, 0.08, 0.405]} color={SHIRT_DARK} />
-                <Blob p={[0, 0.54, 0]} s={[0.5, 0.17, 0.4]} color={PANTS} />
-                <Blob p={[-0.1, 1.04, 0.36]} s={[0.12, 0.035, 0.04]} r={[0, 0, 0.7]} color={WHITE} />
-                <Blob p={[0.1, 1.04, 0.36]} s={[0.12, 0.035, 0.04]} r={[0, 0, -0.7]} color={WHITE} />
-                <Blob p={[0, 0.9, 0.395]} s={[0.04, 0.04, 0.022]} color={WHITE} />
-                <Blob p={[0, 0.74, 0.4]} s={[0.04, 0.04, 0.022]} color={WHITE} />
-
-                <Arm side={-1} phase={phase} />
-                <Arm side={1} phase={phase + Math.PI} />
-
-                {/* KEPALA RAKSASA */}
-                <group position={[0, 1.95 + headY, 0]} rotation={[headNod, twist * 1.8, headRoll]}>
-                  {/* telinga bulat dengan bagian dalam pink */}
-                  {[-1, 1].map((sd) => (
-                    <group key={sd}>
-                      <Blob p={[sd * 1.0, -0.12, 0]} s={[0.1, 0.16, 0.13]} color={SKIN_DARK} />
-                      <Blob p={[sd * 1.045, -0.12, 0.02]} s={[0.03, 0.09, 0.07]} color={EAR_IN} />
-                    </group>
-                  ))}
-
-                  {/* wajah bulat */}
-                  <Blob s={[1.02, 0.99, 1]} color={SKIN} rough={0.9} />
-
-                  {/* pipi merona besar */}
-                  <Blob p={[-0.62, -0.28, 0.73]} s={[0.2, 0.13, 0.05]} r={[0, -0.75, 0]} color={BLUSH} />
-                  <Blob p={[0.62, -0.28, 0.73]} s={[0.2, 0.13, 0.05]} r={[0, 0.75, 0]} color={BLUSH} />
-
-                  {/* MATA bulat hitam mengkilap */}
-                  {[-1, 1].map((sd) => (
-                    <group key={sd} position={[sd * eyeX * 0.99, eyeY * 0.99, 0.895]} rotation={[0, sd * eyeRot, 0]}>
-                      <mesh scale={[0.125, 0.13 * blink, 0.06]}>
-                        <sphereGeometry args={[1, 32, 24]} />
-                        <meshStandardMaterial color={EYE} roughness={0.25} />
-                      </mesh>
-                      <mesh position={[-0.035, 0.045 * blink, 0.055]} scale={[0.03, 0.03 * blink, 0.015]}>
-                        <sphereGeometry args={[1, 12, 10]} />
-                        <meshBasicMaterial color="#6a625f" />
-                      </mesh>
-                    </group>
-                  ))}
-
-                  {/* senyum */}
-                  <mesh position={[0, -0.29, 0.957]} rotation={[0, 0, Math.PI]} scale={[smile, 1, 1]}>
-                    <torusGeometry args={[0.12, 0.02, 12, 36, Math.PI]} />
-                    <meshStandardMaterial color={MOUTH} roughness={0.5} />
-                  </mesh>
-
-                  {/* ============ RAMBUT COKELAT BERLAPIS ============ */}
-                  {/* tempurung dasar (miring ke belakang supaya dahi terlihat) */}
-                  <mesh scale={[1.06, 1.035, 1.045]} rotation={[-0.45, 0, 0]} castShadow>
-                    <sphereGeometry args={[1, 64, 40, 0, Math.PI * 2, 0, 1.25]} />
-                    <meshStandardMaterial color={HAIR} roughness={0.75} />
-                  </mesh>
-
-                  {/* poni depan (ada celah di kanan-tengah) */}
-                  <Lock phi={-1.0} t0={0.6} t1={1.45} w={0.17} color={HAIR_LIGHT} />
-                  <Lock phi={-0.62} t0={0.45} t1={1.28} w={0.18} color={HAIR} />
-                  <Lock phi={-0.28} t0={0.35} t1={1.18} w={0.17} color={HAIR_LIGHT} />
-                  <Lock phi={0.02} t0={0.3} t1={1.05} w={0.15} color={HAIR} />
-                  <Lock phi={0.5} t0={0.35} t1={1.2} w={0.18} color={HAIR_LIGHT} />
-                  <Lock phi={0.85} t0={0.45} t1={1.32} w={0.18} color={HAIR} />
-                  <Lock phi={1.15} t0={0.6} t1={1.5} w={0.17} color={HAIR_LIGHT} />
-
-                  {/* rambut samping di atas telinga */}
-                  <Lock phi={-1.5} t0={0.7} t1={1.62} w={0.19} color={HAIR} />
-                  <Lock phi={1.5} t0={0.7} t1={1.62} w={0.19} color={HAIR} />
-                  <Lock phi={-1.95} t0={0.8} t1={1.8} w={0.2} color={HAIR_DARK} />
-                  <Lock phi={1.95} t0={0.8} t1={1.8} w={0.2} color={HAIR_DARK} />
-
-                  {/* belakang kepala */}
-                  <Lock phi={-2.6} t0={0.8} t1={1.9} w={0.22} color={HAIR_DARK} />
-                  <Lock phi={2.6} t0={0.8} t1={1.9} w={0.22} color={HAIR_DARK} />
-                  <Lock phi={3.14} t0={0.8} t1={1.95} w={0.24} color={HAIR_DARK} />
-
-                  {/* helai mencuat di siluet kiri-kanan atas */}
-                  <Lock phi={-1.3} t0={0.95} t1={1.45} w={0.1} th={0.05} flare={0.55} color={HAIR_LIGHT} />
-                  <Lock phi={1.3} t0={0.95} t1={1.45} w={0.1} th={0.05} flare={0.55} color={HAIR_LIGHT} />
-                  <Lock phi={-0.8} t0={0.6} t1={0.95} w={0.09} th={0.05} flare={0.6} color={HAIR} />
-
-                  {/* tiga jambul tipis di puncak kepala */}
-                  <group position={[0.05, 1.0, 0.02]} rotation={[0, 0, sprig]}>
-                    <Blob p={[0.05, 0.12, 0]} s={[0.045, 0.2, 0.045]} r={[0, 0, -0.45]} color={HAIR} rough={0.75} />
-                    <Blob p={[0.15, 0.1, 0.02]} s={[0.04, 0.18, 0.04]} r={[0, 0, -0.95]} color={HAIR_LIGHT} rough={0.75} />
-                    <Blob p={[-0.04, 0.12, 0.03]} s={[0.04, 0.17, 0.04]} r={[0, 0, 0.2]} color={HAIR} rough={0.75} />
-                  </group>
-                </group>
-              </group>
-            );
-          };
-
-          const rnd = (i: number) => {
-            const x = Math.sin(i * 127.1 + 311.7) * 43758.5453;
-            return x - Math.floor(x);
-          };
-
-          const SPEED = 1.1;
-
-          const World: React.FC = () => {
-            const f = useCurrentFrame();
-            const {fps} = useVideoConfig();
-            const z = -(f / fps) * SPEED;
-
-            const tufts = Array.from({length: 70}, (_, i) => ({
-              x: (rnd(i * 7 + 900) - 0.5) * 24,
-              z: -34 + rnd(i * 7 + 901) * 56,
-              s: 0.9 + rnd(i * 7 + 902) * 0.9,
-            }));
-
-            return (
-              <group position={[0, 0, z]}>
-                {tufts.map((p, i) => (
-                  <group key={i} position={[p.x, 0, p.z]} scale={p.s}>
-                    {[-1, 0, 1].map((k) => (
-                      <mesh key={k} position={[k * 0.05, 0.12, 0]} rotation={[0, 0, k * -0.25]}>
-                        <coneGeometry args={[0.03, 0.26, 6]} />
-                        <meshStandardMaterial color={k === 0 ? "#86c176" : "#9ad188"} roughness={1} />
-                      </mesh>
-                    ))}
-                  </group>
-                ))}
-              </group>
-            );
-          };
-
-          const Scene: React.FC = () => (
-            <>
-              <color attach="background" args={["#b9d9e8"]} />
-              <fog attach="fog" args={["#c6e0ea", 18, 55]} />
-
-              <ambientLight intensity={1.5} />
-              <hemisphereLight args={["#ffffff", "#f3e2cc", 1.4]} />
-              <directionalLight
-                position={[-4, 9, 8]}
-                intensity={1.1}
-                castShadow
-                shadow-mapSize-width={2048}
-                shadow-mapSize-height={2048}
-                shadow-camera-left={-7}
-                shadow-camera-right={7}
-                shadow-camera-top={7}
-                shadow-camera-bottom={-7}
-                shadow-bias={-0.0004}
-                shadow-radius={8}
-              />
-
-              {/* TANAH pastel hijau polos */}
-              <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-                <planeGeometry args={[500, 500]} />
-                <meshStandardMaterial color="#c7e0b4" roughness={1} />
-              </mesh>
-
-              <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0.1, 0.012, 0.05]} scale={[1.4, 0.9, 1]}>
-                <circleGeometry args={[0.95, 56]} />
-                <meshBasicMaterial color="#7fa070" transparent opacity={0.28} />
-              </mesh>
-
-              <World />
-              <Character />
-            </>
-          );
-
-          export const WalkV4: React.FC = () => (
-            <AbsoluteFill style={{backgroundColor: "#b9d9e8"}}>
-              <ThreeCanvas
-                width={1080}
-                height={1920}
-                shadows
-                flat
-                camera={{
-                  position: [0, 1.9, 10.8],
-                  fov: 35,
-                  near: 0.1,
-                  far: 130,
-                  rotation: [-0.03, 0, 0],
-                }}
-                gl={{antialias: true, powerPreference: "high-performance"}}
-              >
-                <Scene />
-              </ThreeCanvas>
-            </AbsoluteFill>
-          );
-          EOF
-
-          cat > src/Root.tsx <<'EOF'
-          import React from "react";
-          import { Composition } from "remotion";
-          import { WalkV4 } from "./videos/walkv4/WalkV4";
-
-          export const Root: React.FC = () => (
-            <Composition
-              id="WalkV4"
-              component={WalkV4}
-              durationInFrames={300}
-              fps={30}
-              width={1080}
-              height={1920}
-            />
-          );
-          EOF
-
-      - name: Render check frame (PNG)
-        working-directory: project/studio
+      - name: Download Blender if not cached
+        if: steps.blender-cache.outputs.cache-hit != 'true'
         run: |
-          mkdir -p out
-          npx remotion still src/index.ts WalkV4 out/cek-frame-v4.png \
-            --frame=45 \
-            --scale=0.75 \
-            --gl=swangle \
-            --timeout=180000
+          mkdir -p ~/blender
+          curl -fsSL "https://download.blender.org/release/Blender4.2/blender-4.2.3-linux-x64.tar.xz" \
+            | tar -xJ --strip-components=1 -C ~/blender
 
-      - name: Upload check frame
+      - name: Render 3D Animation (MP4)
+        env:
+          RENDER_OUTPUT: "${{ github.workspace }}/output/chibi_video.mp4"
+          RENDER_RES_X: "${{ github.event.inputs.res_x || '1080' }}"
+          RENDER_RES_Y: "${{ github.event.inputs.res_y || '1080' }}"
+          RENDER_FRAMES: "${{ github.event.inputs.frames || '150' }}"
+          RENDER_SAMPLES: "${{ github.event.inputs.samples || '32' }}"
+        run: |
+          mkdir -p output
+          ~/blender/blender -b -P render_chibi.py
+
+      - name: Upload Rendered Video Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: cek-frame-v4
-          path: project/studio/out/cek-frame-v4.png
-          if-no-files-found: error
-          retention-days: 7
-
-      - name: Render 3D walking animation
-        working-directory: project/studio
-        run: |
-          npx remotion render src/index.ts WalkV4 out/jalan-3d-v4-10s.mp4 \
-            --frames=0-299 \
-            --codec=h264 \
-            --crf=18 \
-            --scale=0.75 \
-            --gl=swangle \
-            --timeout=180000 \
-            --concurrency=2
-
-      - name: Upload MP4
-        uses: actions/upload-artifact@v4
-        with:
-          name: jalan-3d-v4-10s
-          path: project/studio/out/jalan-3d-v4-10s.mp4
-          if-no-files-found: error
-          retention-days: 7
+          name: chibi-3d-video
+          path: output/chibi_video.mp4
+          retention-days: 30
