@@ -44,7 +44,12 @@ jobs:
 
           cat > project/src/index.jsx <<'EOF'
           import React, {useMemo} from 'react';
-          import {Composition, useCurrentFrame, useVideoConfig} from 'remotion';
+          import {
+            Composition,
+            registerRoot,
+            useCurrentFrame,
+            useVideoConfig
+          } from 'remotion';
           import {ThreeCanvas} from '@remotion/three';
           import * as THREE from 'three';
 
@@ -53,11 +58,11 @@ jobs:
           const teal = '#008b8d';
           const blue = '#123d78';
 
-          function Ball({position, scale, color, roughness = 0.8}) {
+          function Ball({position, scale, color}) {
             return (
               <mesh position={position} scale={scale} castShadow receiveShadow>
                 <sphereGeometry args={[1, 32, 32]} />
-                <meshStandardMaterial color={color} roughness={roughness} />
+                <meshStandardMaterial color={color} roughness={0.8} />
               </mesh>
             );
           }
@@ -85,7 +90,13 @@ jobs:
 
           function Mouth({expression}) {
             if (expression === 'surprised') {
-              return <Ball position={[0, -0.37, 0.94]} scale={[0.105, 0.15, 0.035]} color="#682e35" />;
+              return (
+                <Ball
+                  position={[0, -0.37, 0.94]}
+                  scale={[0.105, 0.15, 0.035]}
+                  color="#682e35"
+                />
+              );
             }
 
             const points = expression === 'happy'
@@ -128,9 +139,14 @@ jobs:
             const {fps} = useVideoConfig();
 
             const expressions = [
-              'neutral', 'happy', 'sad',
-              'angry', 'surprised', 'crying'
+              'neutral',
+              'happy',
+              'sad',
+              'angry',
+              'surprised',
+              'crying'
             ];
+
             const expression = expressions[
               Math.min(expressions.length - 1, Math.floor(frame / (fps * 1.3)))
             ];
@@ -162,7 +178,7 @@ jobs:
                 {/* WHITE FRONT PATCH */}
                 <Ball position={[0, -1.30, 0.34]} scale={[0.46, 0.55, 0.10]} color="#f5f0e5" />
 
-                {/* ARMS - A POSE */}
+                {/* ARMS */}
                 <Limb start={[-0.73, -0.78, 0]} end={[-1.48, -1.20, 0]} radius={0.22} color={teal} />
                 <Limb start={[0.73, -0.78, 0]} end={[1.48, -1.20, 0]} radius={0.22} color={teal} />
                 <Ball position={[-1.49, -1.21, 0]} scale={[0.22, 0.22, 0.22]} color={skin} />
@@ -178,7 +194,7 @@ jobs:
                 <Ball position={[-0.99, 0.18, 0.08]} scale={[0.19, 0.28, 0.18]} color={skin} />
                 <Ball position={[0.99, 0.18, 0.08]} scale={[0.19, 0.28, 0.18]} color={skin} />
 
-                {/* HAIR BACK */}
+                {/* BACK HAIR */}
                 <Ball position={[0, 1.02, 0.02]} scale={[0.98, 0.48, 0.78]} color={hair} />
                 <Ball position={[-0.72, 0.83, 0.08]} scale={[0.42, 0.50, 0.68]} color={hair} />
                 <Ball position={[0.72, 0.83, 0.08]} scale={[0.42, 0.50, 0.68]} color={hair} />
@@ -206,6 +222,7 @@ jobs:
                     <Limb start={[0.58, 0.70, 0.86]} end={[0.27, 0.61, 0.86]} radius={0.035} color={hair} />
                   </>
                 )}
+
                 {expression === 'sad' && (
                   <>
                     <Limb start={[-0.57, 0.62, 0.86]} end={[-0.27, 0.70, 0.86]} radius={0.03} color={hair} />
@@ -258,7 +275,7 @@ jobs:
             );
           }
 
-          export const RemotionRoot = () => (
+          const RemotionRoot = () => (
             <Composition
               id="Character"
               component={Video}
@@ -268,6 +285,8 @@ jobs:
               height={1280}
             />
           );
+
+          registerRoot(RemotionRoot);
           EOF
 
       - name: Install dependencies
