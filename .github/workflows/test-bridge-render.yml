@@ -1,5 +1,5 @@
 
-name: Test 3D Cartoon Bridge - 5 Seconds
+name: Test 3D Cartoon Bridge - Optimized
 
 on:
   workflow_dispatch:
@@ -29,23 +29,55 @@ jobs:
         working-directory: project/studio
         run: node scripts/get-models.mjs
 
-      - name: Render first 5 seconds only
+      - name: Optimize 3D rendering
+        working-directory: project/studio
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          p = Path("src/videos/bridge/Bridge.tsx")
+          s = p.read_text()
+
+          old = "<EffectComposer multisampling={4}>"
+          new = "<EffectComposer multisampling={0}>"
+
+          if old not in s:
+              raise SystemExit("EffectComposer setting not found")
+
+          s = s.replace(old, new, 1)
+          p.write_text(s)
+
+          p = Path("src/videos/bridge/world.ts")
+          s = p.read_text()
+
+          old = "this.sun.shadow.mapSize.set(4096, 4096);"
+          new = "this.sun.shadow.mapSize.set(2048, 2048);"
+
+          if old not in s:
+              raise SystemExit("Shadow map setting not found")
+
+          s = s.replace(old, new, 1)
+          p.write_text(s)
+          PY
+
+      - name: Render optimized 5-second test
         working-directory: project/studio
         run: |
           mkdir -p out
-          npx remotion render src/index.ts BridgeShort out/bridge-test.mp4 \
+          npx remotion render src/index.ts BridgeShort out/bridge-optimized.mp4 \
             --frames=0-149 \
             --codec=h264 \
             --crf=22 \
             --scale=0.5 \
             --gl=swangle \
             --timeout=120000 \
-            --concurrency=1
+            --concurrency=1 \
+            --props='{"post":{"lens":false,"pre":false,"bloom":false}}'
 
       - name: Upload rendered MP4
         uses: actions/upload-artifact@v4
         with:
-          name: bridge-test-video
-          path: project/studio/out/bridge-test.mp4
+          name: bridge-optimized-test
+          path: project/studio/out/bridge-optimized.mp4
           if-no-files-found: error
           retention-days: 7
