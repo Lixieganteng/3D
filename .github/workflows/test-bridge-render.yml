@@ -1,5 +1,5 @@
 
-name: Test 3D Cartoon Bridge - Optimized
+name: Test 3D Cartoon Bridge - FAST TEST
 
 on:
   workflow_dispatch:
@@ -7,7 +7,7 @@ on:
 jobs:
   render:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 60
 
     steps:
       - name: Checkout animation project
@@ -25,11 +25,11 @@ jobs:
         working-directory: project/studio
         run: npm install
 
-      - name: Download free 3D assets
+      - name: Download 3D assets
         working-directory: project/studio
         run: node scripts/get-models.mjs
 
-      - name: Optimize 3D rendering
+      - name: Apply fast rendering settings
         working-directory: project/studio
         run: |
           python3 - <<'PY'
@@ -38,46 +38,45 @@ jobs:
           p = Path("src/videos/bridge/Bridge.tsx")
           s = p.read_text()
 
-          old = "<EffectComposer multisampling={4}>"
-          new = "<EffectComposer multisampling={0}>"
-
-          if old not in s:
-              raise SystemExit("EffectComposer setting not found")
-
-          s = s.replace(old, new, 1)
+          s = s.replace(
+              "<EffectComposer multisampling={4}>",
+              "<EffectComposer multisampling={0}>"
+          )
           p.write_text(s)
 
           p = Path("src/videos/bridge/world.ts")
           s = p.read_text()
 
-          old = "this.sun.shadow.mapSize.set(4096, 4096);"
-          new = "this.sun.shadow.mapSize.set(2048, 2048);"
-
-          if old not in s:
-              raise SystemExit("Shadow map setting not found")
-
-          s = s.replace(old, new, 1)
+          s = s.replace(
+              "this.sun.castShadow = true;",
+              "this.sun.castShadow = false;"
+          )
+          s = s.replace(
+              "this.sun.shadow.mapSize.set(4096, 4096);",
+              "this.sun.shadow.mapSize.set(512, 512);"
+          )
           p.write_text(s)
           PY
 
-      - name: Render optimized 5-second test
+      - name: Render 5-second FAST test
         working-directory: project/studio
         run: |
           mkdir -p out
-          npx remotion render src/index.ts BridgeShort out/bridge-optimized.mp4 \
+
+          npx remotion render src/index.ts BridgeShort out/bridge-fast.mp4 \
             --frames=0-149 \
             --codec=h264 \
-            --crf=22 \
-            --scale=0.5 \
+            --crf=25 \
+            --scale=0.35 \
             --gl=swangle \
             --timeout=120000 \
-            --concurrency=1 \
-            --props='{"post":{"lens":false,"pre":false,"bloom":false}}'
+            --concurrency=2 \
+            --props='{"post":{"ink":true,"lens":false,"pre":false,"bloom":false,"grade":false,"grain":false}}'
 
-      - name: Upload rendered MP4
+      - name: Upload rendered video
         uses: actions/upload-artifact@v4
         with:
-          name: bridge-optimized-test
-          path: project/studio/out/bridge-optimized.mp4
+          name: bridge-fast-test
+          path: project/studio/out/bridge-fast.mp4
           if-no-files-found: error
           retention-days: 7
