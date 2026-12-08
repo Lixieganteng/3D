@@ -1,0 +1,42 @@
+name: Test 3D Cartoon Bridge Render
+
+on:
+  workflow_dispatch:
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout animation project
+        uses: actions/checkout@v4
+        with:
+          repository: EssouliAnas/claude-animated-shorts
+          path: project
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install dependencies
+        working-directory: project/studio
+        run: npm install
+
+      - name: Download free 3D assets
+        working-directory: project/studio
+        run: node scripts/get-models.mjs
+
+      - name: Render test video
+        working-directory: project/studio
+        run: |
+          mkdir -p out
+          npx remotion render src/index.ts BridgeShort out/bridge-test.mp4 --codec=h264 --crf=22 --scale=0.5
+
+      - name: Upload rendered MP4
+        uses: actions/upload-artifact@v4
+        with:
+          name: bridge-test-video
+          path: project/studio/out/bridge-test.mp4
+          if-no-files-found: error
+          retention-days: 7
