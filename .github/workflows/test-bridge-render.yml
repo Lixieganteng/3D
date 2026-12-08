@@ -13,10 +13,10 @@ jobs:
     timeout-minutes: 45
 
     steps:
-      - name: Checkout Repository
+      - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup Node.js
+      - name: Setup Node
         uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -45,7 +45,6 @@ jobs:
 
           cat > remotion.config.js <<'EOF'
           import {Config} from '@remotion/cli/config';
-
           Config.setChromiumOpenGlRenderer('swangle');
           Config.setConcurrency(1);
           EOF
@@ -83,10 +82,6 @@ jobs:
             extrapolateRight: 'clamp',
           };
 
-          const Mat = ({color, roughness = 0.8}) => (
-            <meshStandardMaterial color={color} roughness={roughness} />
-          );
-
           const Character = () => {
             const frame = useCurrentFrame();
 
@@ -98,91 +93,75 @@ jobs:
               [0, -1.0, -1.0, 0],
               clamp
             );
-
-            const blink =
-              frame % 90 > 4 && frame % 90 < 9 ? 0.12 : 1;
+            const blink = frame % 90 > 4 && frame % 90 < 9 ? 0.12 : 1;
 
             return (
               <group position={[0, -0.25 + bob, 0]}>
-                {/* Legs */}
                 {[-0.18, 0.18].map((x, i) => (
                   <group key={i}>
                     <mesh position={[x, -1.0, 0]} castShadow>
                       <capsuleGeometry args={[0.105, 0.52, 8, 16]} />
-                      <Mat color="#263d68" />
+                      <meshStandardMaterial color="#263d68" />
                     </mesh>
-                    <mesh position={[x, -1.38, 0.12]} castShadow>
+                    <mesh position={[x, -1.38, 0.12]}>
                       <sphereGeometry args={[0.17, 24, 20]} />
-                      <Mat color="#f4c6a8" />
+                      <meshStandardMaterial color="#f4c6a8" />
                     </mesh>
                   </group>
                 ))}
 
-                {/* Body */}
                 <mesh position={[0, -0.36, 0]} castShadow>
                   <capsuleGeometry args={[0.32, 0.55, 8, 24]} />
-                  <Mat color="#e9dfc9" />
+                  <meshStandardMaterial color="#e9dfc9" />
                 </mesh>
 
-                {/* Jacket */}
-                <mesh position={[-0.19, -0.37, 0.10]} castShadow>
-                  <boxGeometry args={[0.17, 0.72, 0.16]} />
-                  <Mat color="#247d80" />
-                </mesh>
-                <mesh position={[0.19, -0.37, 0.10]} castShadow>
-                  <boxGeometry args={[0.17, 0.72, 0.16]} />
-                  <Mat color="#247d80" />
-                </mesh>
+                {[-0.19, 0.19].map((x, i) => (
+                  <mesh key={i} position={[x, -0.37, 0.10]} castShadow>
+                    <boxGeometry args={[0.17, 0.72, 0.16]} />
+                    <meshStandardMaterial color="#247d80" />
+                  </mesh>
+                ))}
 
-                {/* Left arm */}
                 <group position={[-0.38, -0.12, 0]}>
                   <mesh position={[-0.02, -0.22, 0]}>
                     <capsuleGeometry args={[0.09, 0.38, 8, 16]} />
-                    <Mat color="#247d80" />
+                    <meshStandardMaterial color="#247d80" />
                   </mesh>
                   <mesh position={[-0.04, -0.45, 0.02]}>
                     <sphereGeometry args={[0.10, 20, 16]} />
-                    <Mat color="#efc3a5" />
+                    <meshStandardMaterial color="#efc3a5" />
                   </mesh>
                 </group>
 
-                {/* Right waving arm */}
                 <group position={[0.38, -0.12, 0]} rotation={[0, 0, wave]}>
                   <mesh position={[0.02, -0.22, 0]}>
                     <capsuleGeometry args={[0.09, 0.38, 8, 16]} />
-                    <Mat color="#247d80" />
+                    <meshStandardMaterial color="#247d80" />
                   </mesh>
                   <mesh position={[0.02, -0.45, 0.02]}>
                     <sphereGeometry args={[0.10, 20, 16]} />
-                    <Mat color="#efc3a5" />
+                    <meshStandardMaterial color="#efc3a5" />
                   </mesh>
                 </group>
 
-                {/* Head */}
                 <group position={[0, 0.63, 0.04]} rotation={[0, 0, tilt]}>
                   <mesh castShadow>
                     <sphereGeometry args={[0.58, 48, 40]} />
-                    <Mat color="#f2c9aa" />
+                    <meshStandardMaterial color="#f2c9aa" />
                   </mesh>
 
-                  {/* Ears */}
                   {[-0.55, 0.55].map((x, i) => (
                     <mesh key={i} position={[x, -0.04, 0]}>
                       <sphereGeometry args={[0.13, 24, 20]} />
-                      <Mat color="#edbea0" />
+                      <meshStandardMaterial color="#edbea0" />
                     </mesh>
                   ))}
 
-                  {/* Hair cap */}
-                  <mesh
-                    position={[0, 0.28, -0.02]}
-                    scale={[1.02, 0.7, 0.98]}
-                  >
+                  <mesh position={[0, 0.28, -0.02]} scale={[1.02, 0.7, 0.98]}>
                     <sphereGeometry args={[0.59, 40, 32]} />
-                    <Mat color="#35251f" />
+                    <meshStandardMaterial color="#35251f" />
                   </mesh>
 
-                  {/* Hair fringe */}
                   {[-0.35, -0.12, 0.12, 0.34].map((x, i) => (
                     <mesh
                       key={i}
@@ -191,11 +170,10 @@ jobs:
                       scale={[0.25, 0.24, 0.16]}
                     >
                       <sphereGeometry args={[1, 24, 20]} />
-                      <Mat color="#3b2922" />
+                      <meshStandardMaterial color="#3b2922" />
                     </mesh>
                   ))}
 
-                  {/* Eyes */}
                   {[-0.22, 0.22].map((x, i) => (
                     <mesh
                       key={i}
@@ -207,7 +185,6 @@ jobs:
                     </mesh>
                   ))}
 
-                  {/* Eye highlights */}
                   {[-0.24, 0.20].map((x, i) => (
                     <mesh key={i} position={[x, -0.025, 0.55]}>
                       <sphereGeometry args={[0.021, 12, 12]} />
@@ -215,16 +192,11 @@ jobs:
                     </mesh>
                   ))}
 
-                  {/* Smile */}
-                  <mesh
-                    position={[0, -0.22, 0.53]}
-                    rotation={[0, 0, Math.PI]}
-                  >
+                  <mesh position={[0, -0.22, 0.53]} rotation={[0, 0, Math.PI]}>
                     <torusGeometry args={[0.105, 0.018, 8, 24, Math.PI]} />
                     <meshStandardMaterial color="#874b43" />
                   </mesh>
 
-                  {/* Blush */}
                   {[-0.36, 0.36].map((x, i) => (
                     <mesh key={i} position={[x, -0.18, 0.46]}>
                       <sphereGeometry args={[0.085, 20, 16]} />
@@ -253,18 +225,16 @@ jobs:
             return (
               <AbsoluteFill style={{backgroundColor: '#b8e1df'}}>
                 <ThreeCanvas
+                  width={720}
+                  height={1280}
                   camera={{position: [0, 0, 7], fov: 36}}
                   dpr={1}
                   gl={{antialias: false, alpha: false}}
-                  style={{width: '100%', height: '100%'}}
+                  style={{width: 720, height: 1280}}
                 >
                   <color attach="background" args={['#b8e1df']} />
-
                   <ambientLight intensity={1.2} />
-                  <directionalLight
-                    position={[4, 6, 5]}
-                    intensity={2}
-                  />
+                  <directionalLight position={[4, 6, 5]} intensity={2} />
                   <pointLight
                     position={[-4, 2, 3]}
                     intensity={0.6}
@@ -276,7 +246,7 @@ jobs:
                     rotation={[-Math.PI / 2, 0, 0]}
                   >
                     <planeGeometry args={[30, 30]} />
-                    <Mat color="#91c9b8" />
+                    <meshStandardMaterial color="#91c9b8" />
                   </mesh>
 
                   <mesh position={[-2.2, 1.6, -1.8]}>
@@ -310,7 +280,6 @@ jobs:
                   }}>
                     HELLO!
                   </div>
-
                   <div style={{
                     fontFamily: 'Arial, sans-serif',
                     fontSize: 25,
@@ -329,10 +298,10 @@ jobs:
       - name: Install Dependencies
         run: npm install --no-audit --no-fund
 
-      - name: Ensure Remotion Browser
+      - name: Prepare Browser
         run: npx remotion browser ensure
 
-      - name: Render 3D Video
+      - name: Render Video
         run: |
           npx remotion render src/index.jsx ChibiHello \
             out/chibi-hello-5s.mp4 \
