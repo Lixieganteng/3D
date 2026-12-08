@@ -1,70 +1,65 @@
-name: Render 3D Chibi Video
+    # Seamless Loop Animation
+    scene.frame_start = 1
+    scene.frame_end = TOTAL_FRAMES
 
-on:
-  push:
-    branches: [ main, master ]
-  workflow_dispatch:
-    inputs:
-      res_x:
-        description: "Video Width (px)"
-        required: true
-        default: "1080"
-      res_y:
-        description: "Video Height (px)"
-        required: true
-        default: "1080"
-      frames:
-        description: "Total Frames (30fps -> 150 = 5s)"
-        required: true
-        default: "150"
-      samples:
-        description: "Cycles Render Samples (16=fast, 32=balanced, 64=high)"
-        required: true
-        default: "32"
+    for f in range(1, TOTAL_FRAMES + 1):
+        t = (f - 1) / TOTAL_FRAMES
+        ang = t * 2.0 * math.pi
 
-jobs:
-  render-3d-video:
-    runs-on: ubuntu-latest
+        # 1. Gerakan tubuh memantul (idle bounce + squash & stretch)
+        bounce = abs(math.sin(ang * 2.0))
+        body_pivot.location.z = 0.42 + 0.025 * bounce
+        body_pivot.scale = (
+            1.0 + 0.015 * (1.0 - bounce),
+            1.0 + 0.015 * (1.0 - bounce),
+            1.0 - 0.02 * (1.0 - bounce),
+        )
+        body_pivot.keyframe_insert("location", frame=f)
+        body_pivot.keyframe_insert("scale", frame=f)
 
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+        # 2. Kepala mengangguk & miring imut
+        head_pivot.rotation_euler = (
+            math.radians(3.0 * math.sin(ang * 2.0)),
+            math.radians(5.0 * math.sin(ang)),
+            math.radians(4.0 * math.cos(ang)),
+        )
+        head_pivot.keyframe_insert("rotation_euler", frame=f)
 
-      - name: Install system dependencies for Blender headless
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            libxrender1 libxi6 libxxf86vm1 libxfixes3 libxkbcommon0 \
-            libgl1 libegl1 libsm6 xz-utils curl
+        # 3. Lambaian tangan & pose peace sign
+        arm_l_pivot.rotation_euler = (
+            0,
+            math.radians(10.0 * math.sin(ang * 2.0)),
+            math.radians(6.0 * math.cos(ang * 2.0)),
+        )
+        arm_l_pivot.keyframe_insert("rotation_euler", frame=f)
 
-      - name: Cache & Install Blender 4.2 LTS
-        id: blender-cache
-        uses: actions/cache@v4
-        with:
-          path: ~/blender
-          key: blender-4.2.3-linux-x64
+        hand_l_pivot.rotation_euler = (0, math.radians(14.0 * math.sin(ang * 2.0 - 0.5)), 0)
+        hand_l_pivot.keyframe_insert("rotation_euler", frame=f)
 
-      - name: Download Blender if not cached
-        if: steps.blender-cache.outputs.cache-hit != 'true'
-        run: |
-          mkdir -p ~/blender
-          curl -fsSL "https://download.blender.org/release/Blender4.2/blender-4.2.3-linux-x64.tar.xz" \
-            | tar -xJ --strip-components=1 -C ~/blender
+        arm_r_pivot.rotation_euler = (math.radians(6.0 * math.sin(ang * 2.0)), 0, 0)
+        arm_r_pivot.keyframe_insert("rotation_euler", frame=f)
 
-      - name: Render 3D Animation (MP4)
-        env:
-          RENDER_OUTPUT: "${{ github.workspace }}/output/chibi_video.mp4"
-          RENDER_RES_X: "${{ github.event.inputs.res_x || '1080' }}"
-          RENDER_RES_Y: "${{ github.event.inputs.res_y || '1080' }}"
-          RENDER_FRAMES: "${{ github.event.inputs.frames || '150' }}"
-          RENDER_SAMPLES: "${{ github.event.inputs.samples || '32' }}"
-        run: |
-          mkdir -p output
-          ~/blender/blender -b -P render_chibi.py
+        # 4. Kedipan mata di sekitar frame 45 dan 115
+        blink = 1.0
+        for b_center in (45, 115):
+            dist = abs(f - b_center)
+            if dist <= 4:
+                blink = min(blink, 0.08 + 0.92 * (dist / 4.0) ** 2)
+        for eye in eyes:
+            eye.scale.z = blink
+            eye.keyframe_insert("scale", frame=f)
 
-      - name: Upload Rendered Video Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: chibi-3d-video
-          path: output/chibi_video.mp4
-          retention-days: 30
+        # 5. Rumput bergoyang pelan
+        for idx, g_root in enumerate(grass_groups):
+            g_root.rotation_euler = (0, math.radians(4.5 * math.sin(ang + idx * 1.2)), 0)
+            g_root.keyframe_insert("rotation_euler", frame=f)
+
+        # 6. Gerakan kamera orbit halus & zoom tipis
+        cam_pivot.rotation_euler = (
+            math.radians(2.0 * math.sin(ang)),
+            0,
+            math.radians(14.0 * math.sin(ang)),
+        )
+        cam_pivot.keyframe_insert("rotation_euler", frame=f)
+        cam_obj.location.y = -4.4 + 0.25 * math.cos(ang)
+        cam_obj.keyframe_insert("location", frame=f)
