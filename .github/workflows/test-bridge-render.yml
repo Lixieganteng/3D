@@ -1,5 +1,5 @@
 
-name: Chibi 3D Hybrid Render
+name: Build Chibi 3D Character Preview
 
 on:
   workflow_dispatch:
@@ -9,8 +9,8 @@ permissions:
 
 jobs:
   render:
-    runs-on: ubuntu-22.04
-    timeout-minutes: 45
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
 
     steps:
       - name: Checkout
@@ -19,20 +19,21 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 20
 
-      - name: Create Project
-        shell: bash
+      - name: Create project
         run: |
-          mkdir -p src out
+          mkdir -p project/src project/out
 
-          cat > package.json <<'EOF'
+          cat > project/package.json <<'EOF'
           {
-            "name": "chibi-3d-hybrid",
+            "name": "chibi-character-preview",
             "version": "1.0.0",
             "private": true,
+            "scripts": {
+              "render": "remotion render src/index.jsx Character out/character-preview.mp4"
+            },
             "dependencies": {
-              "@remotion/cli": "4.0.545",
               "@remotion/three": "4.0.545",
               "@react-three/fiber": "8.18.0",
               "remotion": "4.0.545",
@@ -43,281 +44,205 @@ jobs:
           }
           EOF
 
-          cat > remotion.config.js <<'EOF'
-          import {Config} from '@remotion/cli/config';
-          Config.setChromiumOpenGlRenderer('swangle');
-          Config.setConcurrency(1);
-          EOF
-
-          cat > src/index.jsx <<'EOF'
+          cat > project/src/index.jsx <<'EOF'
           import React from 'react';
-          import {Composition, registerRoot} from 'remotion';
-          import {ChibiHello} from './video';
+          import {Composition, registerRoot, useCurrentFrame, useVideoConfig} from 'remotion';
+          import {ThreeCanvas} from '@remotion/three';
+          import * as THREE from 'three';
 
-          const Root = () => (
-            <Composition
-              id="ChibiHello"
-              component={ChibiHello}
-              durationInFrames={150}
-              fps={30}
-              width={720}
-              height={1280}
-            />
-          );
+          const skin = '#ffd2b5';
+          const hair = '#352018';
+          const jacket = '#247d82';
+          const shirt = '#f5e9d5';
+          const pants = '#193b68';
+
+          function Ball({position, scale, color, material = {}}) {
+            return (
+              <mesh position={position} scale={scale} castShadow receiveShadow>
+                <sphereGeometry args={[1, 32, 24]} />
+                <meshStandardMaterial color={color} roughness={0.72} {...material} />
+              </mesh>
+            );
+          }
+
+          function Limb({a, b, radius, color}) {
+            const start = new THREE.Vector3(...a);
+            const end = new THREE.Vector3(...b);
+            const direction = new THREE.Vector3().subVectors(end, start);
+            const midpoint = new THREE.Vector3().addVectors(start, end).multiplyScalar(0.5);
+            const quaternion = new THREE.Quaternion().setFromUnitVectors(
+              new THREE.Vector3(0, 1, 0),
+              direction.clone().normalize()
+            );
+
+            return (
+              <group position={midpoint.toArray()} quaternion={quaternion}>
+                <mesh castShadow>
+                  <cylinderGeometry args={[radius, radius, direction.length(), 20]} />
+                  <meshStandardMaterial color={color} roughness={0.8} />
+                </mesh>
+                <mesh position={[0, direction.length() / 2, 0]} castShadow>
+                  <sphereGeometry args={[radius, 20, 16]} />
+                  <meshStandardMaterial color={color} />
+                </mesh>
+                <mesh position={[0, -direction.length() / 2, 0]} castShadow>
+                  <sphereGeometry args={[radius, 20, 16]} />
+                  <meshStandardMaterial color={color} />
+                </mesh>
+              </group>
+            );
+          }
+
+          function Character() {
+            return (
+              <group position={[0, -1.05, 0]}>
+                {/* Legs */}
+                <Limb a={[-0.22, 1.12, 0]} b={[-0.25, 0.25, 0]} radius={0.16} color={pants} />
+                <Limb a={[0.22, 1.12, 0]} b={[0.25, 0.25, 0]} radius={0.16} color={pants} />
+
+                {/* Turn-ups */}
+                <Ball position={[-0.25, 0.31, 0]} scale={[0.18, 0.09, 0.19]} color="#294d78" />
+                <Ball position={[0.25, 0.31, 0]} scale={[0.18, 0.09, 0.19]} color="#294d78" />
+
+                {/* Shoes */}
+                <Ball position={[-0.27, 0.12, 0.12]} scale={[0.23, 0.13, 0.36]} color="#f2a8b8" />
+                <Ball position={[0.27, 0.12, 0.12]} scale={[0.23, 0.13, 0.36]} color="#f2d37e" />
+                <Ball position={[-0.27, 0.07, 0.15]} scale={[0.22, 0.045, 0.34]} color="#fff4df" />
+                <Ball position={[0.27, 0.07, 0.15]} scale={[0.22, 0.045, 0.34]} color="#fff4df" />
+
+                {/* Shirt and jacket torso */}
+                <Ball position={[0, 1.45, 0]} scale={[0.55, 0.67, 0.34]} color={shirt} />
+                <mesh position={[0, 1.48, -0.015]} castShadow>
+                  <boxGeometry args={[1.12, 1.05, 0.58]} />
+                  <meshStandardMaterial color={jacket} roughness={0.85} />
+                </mesh>
+
+                {/* Jacket front opening */}
+                <mesh position={[0, 1.48, 0.29]}>
+                  <boxGeometry args={[0.12, 1.0, 0.025]} />
+                  <meshStandardMaterial color="#d1e3d9" />
+                </mesh>
+                <mesh position={[-0.29, 1.48, 0.31]}>
+                  <boxGeometry args={[0.035, 0.8, 0.025]} />
+                  <meshStandardMaterial color="#a8c9c4" />
+                </mesh>
+                <mesh position={[0.29, 1.48, 0.31]}>
+                  <boxGeometry args={[0.035, 0.8, 0.025]} />
+                  <meshStandardMaterial color="#a8c9c4" />
+                </mesh>
+
+                {/* Arms in A-pose */}
+                <Limb a={[-0.48, 1.83, 0]} b={[-0.95, 1.56, 0]} radius={0.19} color={jacket} />
+                <Limb a={[-0.95, 1.56, 0]} b={[-1.32, 1.35, 0]} radius={0.16} color={jacket} />
+                <Limb a={[0.48, 1.83, 0]} b={[0.95, 1.56, 0]} radius={0.19} color={jacket} />
+                <Limb a={[0.95, 1.56, 0]} b={[1.32, 1.35, 0]} radius={0.16} color={jacket} />
+                <Ball position={[-1.37, 1.31, 0]} scale={[0.14, 0.16, 0.13]} color={skin} />
+                <Ball position={[1.37, 1.31, 0]} scale={[0.14, 0.16, 0.13]} color={skin} />
+
+                {/* Neck */}
+                <Ball position={[0, 2.05, 0]} scale={[0.19, 0.22, 0.18]} color={skin} />
+
+                {/* Oversized head */}
+                <Ball position={[0, 2.65, 0]} scale={[0.72, 0.72, 0.61]} color={skin} />
+
+                {/* Ears */}
+                <Ball position={[-0.68, 2.58, 0]} scale={[0.14, 0.2, 0.13]} color={skin} />
+                <Ball position={[0.68, 2.58, 0]} scale={[0.14, 0.2, 0.13]} color={skin} />
+
+                {/* Eyes */}
+                <Ball position={[-0.27, 2.69, 0.54]} scale={[0.105, 0.14, 0.065]} color="#211914" />
+                <Ball position={[0.27, 2.69, 0.54]} scale={[0.105, 0.14, 0.065]} color="#211914" />
+                <Ball position={[-0.30, 2.75, 0.595]} scale={[0.027, 0.035, 0.018]} color="#ffffff" />
+                <Ball position={[0.24, 2.75, 0.595]} scale={[0.027, 0.035, 0.018]} color="#ffffff" />
+
+                {/* Cheeks */}
+                <Ball position={[-0.43, 2.48, 0.49]} scale={[0.13, 0.065, 0.035]} color="#f49b9b" />
+                <Ball position={[0.43, 2.48, 0.49]} scale={[0.13, 0.065, 0.035]} color="#f49b9b" />
+
+                {/* Nose and smile */}
+                <Ball position={[0, 2.53, 0.59]} scale={[0.055, 0.045, 0.045]} color="#e9a98f" />
+                <mesh position={[0, 2.40, 0.585]}>
+                  <torusGeometry args={[0.09, 0.014, 8, 24, Math.PI]} />
+                  <meshStandardMaterial color="#9c5148" />
+                </mesh>
+
+                {/* Hair cap */}
+                <Ball position={[0, 3.15, -0.04]} scale={[0.73, 0.40, 0.63]} color={hair} />
+
+                {/* Layered wavy fringe */}
+                <Ball position={[-0.48, 3.02, 0.40]} scale={[0.30, 0.25, 0.24]} color="#40271e" />
+                <Ball position={[-0.19, 3.12, 0.49]} scale={[0.31, 0.25, 0.22]} color="#382117" />
+                <Ball position={[0.15, 3.09, 0.48]} scale={[0.32, 0.24, 0.23]} color="#42271b" />
+                <Ball position={[0.46, 2.99, 0.39]} scale={[0.29, 0.24, 0.22]} color="#352018" />
+                <Ball position={[-0.60, 2.83, 0.18]} scale={[0.19, 0.28, 0.22]} color="#382117" />
+                <Ball position={[0.60, 2.83, 0.18]} scale={[0.19, 0.28, 0.22]} color="#382117" />
+                <Ball position={[-0.33, 3.31, 0.12]} scale={[0.25, 0.16, 0.25]} color="#513022" />
+                <Ball position={[0.10, 3.37, 0.06]} scale={[0.28, 0.16, 0.26]} color="#43271d" />
+                <Ball position={[0.43, 3.28, 0.02]} scale={[0.22, 0.16, 0.22]} color="#513022" />
+              </group>
+            );
+          }
+
+          function Scene() {
+            const frame = useCurrentFrame();
+            const {fps} = useVideoConfig();
+            const rotation = (frame / (fps * 5)) * Math.PI * 2;
+
+            return (
+              <ThreeCanvas
+                width={720}
+                height={1280}
+                camera={{position: [0, 1.25, 7.3], fov: 34}}
+                shadows
+                style={{width: 720, height: 1280, background: '#e8e4dc'}}
+              >
+                <color attach="background" args={['#e8e4dc']} />
+                <ambientLight intensity={1.35} />
+                <directionalLight position={[4, 7, 6]} intensity={2.2} castShadow />
+                <directionalLight position={[-4, 3, -4]} intensity={1.1} />
+                <group rotation={[0, rotation, 0]}>
+                  <Character />
+                </group>
+                <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -1.0, 0]} receiveShadow>
+                  <planeGeometry args={[200, 200]} />
+                  <meshStandardMaterial color="#e8e4dc" roughness={1} />
+                </mesh>
+              </ThreeCanvas>
+            );
+          }
+
+          function Root() {
+            return (
+              <Composition
+                id="Character"
+                component={Scene}
+                durationInFrames={150}
+                fps={30}
+                width={720}
+                height={1280}
+              />
+            );
+          }
 
           registerRoot(Root);
           EOF
 
-          cat > src/video.jsx <<'EOF'
-          import React from 'react';
-          import {
-            AbsoluteFill,
-            interpolate,
-            useCurrentFrame,
-          } from 'remotion';
-          import {ThreeCanvas} from '@remotion/three';
+      - name: Install dependencies
+        working-directory: project
+        run: npm install
 
-          const clamp = {
-            extrapolateLeft: 'clamp',
-            extrapolateRight: 'clamp',
-          };
-
-          const Character = () => {
-            const frame = useCurrentFrame();
-
-            const bob = Math.sin(frame * 0.09) * 0.04;
-            const tilt = Math.sin(frame * 0.045) * 0.055;
-            const wave = interpolate(
-              frame,
-              [25, 50, 85, 115],
-              [0, -1.0, -1.0, 0],
-              clamp
-            );
-            const blink = frame % 90 > 4 && frame % 90 < 9 ? 0.12 : 1;
-
-            return (
-              <group position={[0, -0.25 + bob, 0]}>
-                {[-0.18, 0.18].map((x, i) => (
-                  <group key={i}>
-                    <mesh position={[x, -1.0, 0]} castShadow>
-                      <capsuleGeometry args={[0.105, 0.52, 8, 16]} />
-                      <meshStandardMaterial color="#263d68" />
-                    </mesh>
-                    <mesh position={[x, -1.38, 0.12]}>
-                      <sphereGeometry args={[0.17, 24, 20]} />
-                      <meshStandardMaterial color="#f4c6a8" />
-                    </mesh>
-                  </group>
-                ))}
-
-                <mesh position={[0, -0.36, 0]} castShadow>
-                  <capsuleGeometry args={[0.32, 0.55, 8, 24]} />
-                  <meshStandardMaterial color="#e9dfc9" />
-                </mesh>
-
-                {[-0.19, 0.19].map((x, i) => (
-                  <mesh key={i} position={[x, -0.37, 0.10]} castShadow>
-                    <boxGeometry args={[0.17, 0.72, 0.16]} />
-                    <meshStandardMaterial color="#247d80" />
-                  </mesh>
-                ))}
-
-                <group position={[-0.38, -0.12, 0]}>
-                  <mesh position={[-0.02, -0.22, 0]}>
-                    <capsuleGeometry args={[0.09, 0.38, 8, 16]} />
-                    <meshStandardMaterial color="#247d80" />
-                  </mesh>
-                  <mesh position={[-0.04, -0.45, 0.02]}>
-                    <sphereGeometry args={[0.10, 20, 16]} />
-                    <meshStandardMaterial color="#efc3a5" />
-                  </mesh>
-                </group>
-
-                <group position={[0.38, -0.12, 0]} rotation={[0, 0, wave]}>
-                  <mesh position={[0.02, -0.22, 0]}>
-                    <capsuleGeometry args={[0.09, 0.38, 8, 16]} />
-                    <meshStandardMaterial color="#247d80" />
-                  </mesh>
-                  <mesh position={[0.02, -0.45, 0.02]}>
-                    <sphereGeometry args={[0.10, 20, 16]} />
-                    <meshStandardMaterial color="#efc3a5" />
-                  </mesh>
-                </group>
-
-                <group position={[0, 0.63, 0.04]} rotation={[0, 0, tilt]}>
-                  <mesh castShadow>
-                    <sphereGeometry args={[0.58, 48, 40]} />
-                    <meshStandardMaterial color="#f2c9aa" />
-                  </mesh>
-
-                  {[-0.55, 0.55].map((x, i) => (
-                    <mesh key={i} position={[x, -0.04, 0]}>
-                      <sphereGeometry args={[0.13, 24, 20]} />
-                      <meshStandardMaterial color="#edbea0" />
-                    </mesh>
-                  ))}
-
-                  <mesh position={[0, 0.28, -0.02]} scale={[1.02, 0.7, 0.98]}>
-                    <sphereGeometry args={[0.59, 40, 32]} />
-                    <meshStandardMaterial color="#35251f" />
-                  </mesh>
-
-                  {[-0.35, -0.12, 0.12, 0.34].map((x, i) => (
-                    <mesh
-                      key={i}
-                      position={[x, 0.20 - (i % 2) * 0.07, 0.42]}
-                      rotation={[0, 0, (i - 1.5) * 0.18]}
-                      scale={[0.25, 0.24, 0.16]}
-                    >
-                      <sphereGeometry args={[1, 24, 20]} />
-                      <meshStandardMaterial color="#3b2922" />
-                    </mesh>
-                  ))}
-
-                  {[-0.22, 0.22].map((x, i) => (
-                    <mesh
-                      key={i}
-                      position={[x, -0.055, 0.51]}
-                      scale={[1, blink, 0.55]}
-                    >
-                      <sphereGeometry args={[0.075, 24, 20]} />
-                      <meshStandardMaterial color="#211a18" />
-                    </mesh>
-                  ))}
-
-                  {[-0.24, 0.20].map((x, i) => (
-                    <mesh key={i} position={[x, -0.025, 0.55]}>
-                      <sphereGeometry args={[0.021, 12, 12]} />
-                      <meshBasicMaterial color="white" />
-                    </mesh>
-                  ))}
-
-                  <mesh position={[0, -0.22, 0.53]} rotation={[0, 0, Math.PI]}>
-                    <torusGeometry args={[0.105, 0.018, 8, 24, Math.PI]} />
-                    <meshStandardMaterial color="#874b43" />
-                  </mesh>
-
-                  {[-0.36, 0.36].map((x, i) => (
-                    <mesh key={i} position={[x, -0.18, 0.46]}>
-                      <sphereGeometry args={[0.085, 20, 16]} />
-                      <meshBasicMaterial
-                        color="#e99e91"
-                        transparent
-                        opacity={0.55}
-                      />
-                    </mesh>
-                  ))}
-                </group>
-              </group>
-            );
-          };
-
-          export const ChibiHello = () => {
-            const frame = useCurrentFrame();
-
-            const opacity = interpolate(
-              frame,
-              [8, 25, 125, 145],
-              [0, 1, 1, 0],
-              clamp
-            );
-
-            return (
-              <AbsoluteFill style={{backgroundColor: '#b8e1df'}}>
-                <ThreeCanvas
-                  width={720}
-                  height={1280}
-                  camera={{position: [0, 0, 7], fov: 36}}
-                  dpr={1}
-                  gl={{antialias: false, alpha: false}}
-                  style={{width: 720, height: 1280}}
-                >
-                  <color attach="background" args={['#b8e1df']} />
-                  <ambientLight intensity={1.2} />
-                  <directionalLight position={[4, 6, 5]} intensity={2} />
-                  <pointLight
-                    position={[-4, 2, 3]}
-                    intensity={0.6}
-                    color="#fff0d5"
-                  />
-
-                  <mesh
-                    position={[0, -1.65, -0.8]}
-                    rotation={[-Math.PI / 2, 0, 0]}
-                  >
-                    <planeGeometry args={[30, 30]} />
-                    <meshStandardMaterial color="#91c9b8" />
-                  </mesh>
-
-                  <mesh position={[-2.2, 1.6, -1.8]}>
-                    <circleGeometry args={[0.65, 48]} />
-                    <meshBasicMaterial color="#d8f1d9" />
-                  </mesh>
-
-                  <mesh position={[2.1, 0.8, -1.8]}>
-                    <circleGeometry args={[0.4, 48]} />
-                    <meshBasicMaterial color="#f8e5bd" />
-                  </mesh>
-
-                  <Character />
-                </ThreeCanvas>
-
-                <AbsoluteFill
-                  style={{
-                    alignItems: 'center',
-                    paddingTop: 90,
-                    pointerEvents: 'none',
-                    opacity,
-                  }}
-                >
-                  <div style={{
-                    fontFamily: 'Arial, sans-serif',
-                    fontWeight: 900,
-                    fontSize: 58,
-                    color: 'white',
-                    textShadow: '0 4px 12px rgba(0,0,0,0.18)',
-                    letterSpacing: 2,
-                  }}>
-                    HELLO!
-                  </div>
-                  <div style={{
-                    fontFamily: 'Arial, sans-serif',
-                    fontSize: 25,
-                    fontWeight: 700,
-                    color: '#276b68',
-                    marginTop: 8,
-                  }}>
-                    Nice to meet you!
-                  </div>
-                </AbsoluteFill>
-              </AbsoluteFill>
-            );
-          };
-          EOF
-
-      - name: Install Dependencies
-        run: npm install --no-audit --no-fund
-
-      - name: Prepare Browser
-        run: npx remotion browser ensure
-
-      - name: Render Video
+      - name: Render preview
+        working-directory: project
         run: |
-          npx remotion render src/index.jsx ChibiHello \
-            out/chibi-hello-5s.mp4 \
+          npx remotion render src/index.jsx Character out/character-preview.mp4 \
             --codec=h264 \
-            --crf=22 \
-            --gl=swangle \
-            --concurrency=1
+            --crf=20 \
+            --concurrency=1 \
+            --gl=swangle
 
-      - name: Verify Video
-        run: |
-          test -s out/chibi-hello-5s.mp4
-          ls -lh out/chibi-hello-5s.mp4
-
-      - name: Upload MP4
+      - name: Upload video
         uses: actions/upload-artifact@v4
         with:
-          name: CHIBI-3D-5-SECONDS
-          path: out/chibi-hello-5s.mp4
+          name: chibi-3d-character-preview
+          path: project/out/character-preview.mp4
           if-no-files-found: error
