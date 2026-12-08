@@ -1,5 +1,5 @@
 
-name: Test 3D Cartoon Bridge - PARALLEL FAST
+name: Cute Low Poly Animation - 5 Seconds
 
 on:
   workflow_dispatch:
@@ -7,7 +7,7 @@ on:
 jobs:
   render:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 30
 
     steps:
       - name: Checkout animation project
@@ -16,7 +16,7 @@ jobs:
           repository: EssouliAnas/claude-animated-shorts
           path: project
 
-      - name: Set up Node.js
+      - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 20
@@ -25,58 +25,173 @@ jobs:
         working-directory: project/studio
         run: npm install
 
-      - name: Download 3D assets
+      - name: Create Low Poly animation
         working-directory: project/studio
-        run: node scripts/get-models.mjs
-
-      - name: Apply fast rendering settings
-        working-directory: project/studio
+        shell: bash
         run: |
-          python3 - <<'PY'
-          from pathlib import Path
+          mkdir -p src/videos/lowpoly
 
-          p = Path("src/videos/bridge/Bridge.tsx")
-          s = p.read_text()
+          cat > src/videos/lowpoly/LowPoly.tsx <<'EOF'
+          import React from "react";
+          import { ThreeCanvas } from "@remotion/three";
+          import { AbsoluteFill, useCurrentFrame } from "remotion";
 
-          s = s.replace(
-              "<EffectComposer multisampling={4}>",
-              "<EffectComposer multisampling={0}>"
-          )
-          p.write_text(s)
+          const Character: React.FC = () => {
+            const f = useCurrentFrame();
+            const wave = Math.sin(f * 0.32) * 0.42;
+            const bounce = Math.sin(f * 0.16) * 0.035;
 
-          p = Path("src/videos/bridge/world.ts")
-          s = p.read_text()
+            return (
+              <group position={[0, -0.9 + bounce, 0]}>
+                {/* legs */}
+                {[-0.18, 0.18].map((x, i) => (
+                  <group key={i}>
+                    <mesh position={[x, 0.17, 0]}>
+                      <capsuleGeometry args={[0.105, 0.25, 3, 5]} />
+                      <meshStandardMaterial color="#f4b36e" flatShading />
+                    </mesh>
+                    <mesh position={[x, 0.045, 0.08]}>
+                      <icosahedronGeometry args={[0.16, 1]} />
+                      <meshStandardMaterial color="#5d8fe8" flatShading />
+                    </mesh>
+                  </group>
+                ))}
 
-          s = s.replace(
-              "this.sun.castShadow = true;",
-              "this.sun.castShadow = false;"
-          )
-          s = s.replace(
-              "this.sun.shadow.mapSize.set(4096, 4096);",
-              "this.sun.shadow.mapSize.set(512, 512);"
-          )
-          p.write_text(s)
-          PY
+                {/* body */}
+                <mesh position={[0, 0.65, 0]}>
+                  <capsuleGeometry args={[0.29, 0.42, 4, 6]} />
+                  <meshStandardMaterial color="#65b8a4" flatShading />
+                </mesh>
 
-      - name: Render 5-second PARALLEL test
+                {/* left arm */}
+                <group position={[-0.34, 0.88, 0]} rotation={[0, 0, 0.55]}>
+                  <mesh position={[0, -0.19, 0]}>
+                    <capsuleGeometry args={[0.095, 0.27, 3, 5]} />
+                    <meshStandardMaterial color="#f4b36e" flatShading />
+                  </mesh>
+                </group>
+
+                {/* waving arm */}
+                <group position={[0.34, 0.9, 0]} rotation={[0, 0, -1.05 + wave]}>
+                  <mesh position={[0, 0.22, 0]}>
+                    <capsuleGeometry args={[0.095, 0.31, 3, 5]} />
+                    <meshStandardMaterial color="#f4b36e" flatShading />
+                  </mesh>
+                  <mesh position={[0, 0.46, 0]}>
+                    <icosahedronGeometry args={[0.12, 1]} />
+                    <meshStandardMaterial color="#f4b36e" flatShading />
+                  </mesh>
+                </group>
+
+                {/* big round head */}
+                <mesh position={[0, 1.48, 0]}>
+                  <icosahedronGeometry args={[0.57, 3]} />
+                  <meshStandardMaterial color="#ffd18b" flatShading />
+                </mesh>
+
+                {/* eyes */}
+                {[-0.19, 0.19].map((x, i) => (
+                  <group key={i}>
+                    <mesh position={[x, 1.54, 0.49]}>
+                      <sphereGeometry args={[0.075, 8, 6]} />
+                      <meshBasicMaterial color="#25283a" />
+                    </mesh>
+                    <mesh position={[x - 0.025, 1.57, 0.55]}>
+                      <sphereGeometry args={[0.022, 6, 4]} />
+                      <meshBasicMaterial color="white" />
+                    </mesh>
+                  </group>
+                ))}
+
+                {/* smile and cheeks */}
+                <mesh position={[0, 1.34, 0.545]} scale={[0.075, 0.025, 0.025]}>
+                  <sphereGeometry args={[1, 8, 6]} />
+                  <meshBasicMaterial color="#a85d50" />
+                </mesh>
+
+                {[-0.34, 0.34].map((x, i) => (
+                  <mesh key={i} position={[x, 1.39, 0.43]} scale={[1.2, 0.65, 0.18]}>
+                    <sphereGeometry args={[0.09, 8, 6]} />
+                    <meshBasicMaterial color="#f49b91" />
+                  </mesh>
+                ))}
+              </group>
+            );
+          };
+
+          const Scene: React.FC = () => (
+            <>
+              <color attach="background" args={["#b9def4"]} />
+              <ambientLight intensity={1.5} />
+              <directionalLight position={[-4, 8, 5]} intensity={2.1} />
+
+              {/* empty flat land */}
+              <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.92, 0]}>
+                <planeGeometry args={[300, 300]} />
+                <meshStandardMaterial color="#9bcf83" roughness={1} />
+              </mesh>
+
+              <Character />
+            </>
+          );
+
+          export const LowPolyFive: React.FC = () => (
+            <AbsoluteFill style={{ backgroundColor: "#b9def4" }}>
+              <ThreeCanvas
+                width={1080}
+                height={1920}
+                camera={{
+                  position: [0, 1.25, 8.2],
+                  fov: 32,
+                  near: 0.1,
+                  far: 500
+                }}
+                gl={{
+                  antialias: false,
+                  powerPreference: "high-performance"
+                }}
+              >
+                <Scene />
+              </ThreeCanvas>
+            </AbsoluteFill>
+          );
+          EOF
+
+          cat > src/Root.tsx <<'EOF'
+          import React from "react";
+          import { Composition } from "remotion";
+          import { LowPolyFive } from "./videos/lowpoly/LowPoly";
+
+          export const Root: React.FC = () => (
+            <Composition
+              id="LowPolyFive"
+              component={LowPolyFive}
+              durationInFrames={150}
+              fps={30}
+              width={1080}
+              height={1920}
+            />
+          );
+          EOF
+
+      - name: Render 5 second video
         working-directory: project/studio
         run: |
           mkdir -p out
 
-          npx remotion render src/index.ts BridgeShort out/bridge-fast-parallel.mp4 \
+          npx remotion render src/index.ts LowPolyFive out/low-poly-cute-5s.mp4 \
             --frames=0-149 \
             --codec=h264 \
-            --crf=25 \
-            --scale=0.35 \
+            --crf=22 \
+            --scale=0.65 \
             --gl=swangle \
             --timeout=120000 \
-            --concurrency=4 \
-            --props='{"post":{"ink":true,"lens":false,"pre":false,"bloom":false,"grade":false,"grain":false}}'
+            --concurrency=4
 
-      - name: Upload rendered video
+      - name: Upload MP4
         uses: actions/upload-artifact@v4
         with:
-          name: bridge-fast-parallel-test
-          path: project/studio/out/bridge-fast-parallel.mp4
+          name: cute-low-poly-5s
+          path: project/studio/out/low-poly-cute-5s.mp4
           if-no-files-found: error
           retention-days: 7
