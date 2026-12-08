@@ -1,4 +1,4 @@
-name: Chibi 3D Character - 5 Seconds
+name: Cartoon Character - 5 Seconds
 
 on:
   workflow_dispatch:
@@ -26,239 +26,220 @@ jobs:
         working-directory: project/studio
         run: npm install
 
-      - name: Create chibi 3D scene
+      - name: Create cartoon scene
         working-directory: project/studio
         shell: bash
         run: |
-          mkdir -p src/videos/chibi
+          mkdir -p src/videos/cartoon
 
-          cat > src/videos/chibi/Chibi.tsx <<'EOF'
+          cat > src/videos/cartoon/Cartoon.tsx <<'EOF'
           import React from "react";
-          import { ThreeCanvas } from "@remotion/three";
-          import { AbsoluteFill, useCurrentFrame, useVideoConfig, interpolate, spring, Easing } from "remotion";
+          import { AbsoluteFill, useCurrentFrame, useVideoConfig, interpolate, spring } from "remotion";
 
-          // ---------- WARNA (pastel, lembut) ----------
-          const SKIN = "#f3bf9b";
-          const SKIN_DARK = "#e5a583";
-          const HOODIE = "#f2b84b";
-          const HOODIE_DARK = "#d99a2f";
-          const SHORTS = "#3fa7a0";
-          const SHOE = "#f4efe6";
-          const SOLE = "#8a7f74";
-          const LEAF = "#6fbf73";
-          const EYE = "#1b1417";
-          const BLUSH = "#ee8f8a";
+          // ---------- WARNA ----------
+          const OUT = "#1a1210";
+          const SKIN = "#fdf0dc";
+          const SKIN_SHADE = "#f2d9b8";
+          const CAP = "#e8472f";
+          const CAP_DARK = "#c93a25";
+          const SHIRT = "#2f6fe0";
+          const SHIRT_DARK = "#2559bd";
+          const PANTS = "#1f2f66";
+          const SHOE = "#ec4a33";
+          const HAIR = "#5b3a24";
+          const BLUSH = "#f4a39a";
+          const GLASS = "#3a2a22";
 
-          // Material halus (BUKAN flat shading) supaya terlihat seperti 3D soft/clay
-          const Soft: React.FC<{color: string; rough?: number}> = ({color, rough = 0.62}) => (
-            <meshStandardMaterial color={color} roughness={rough} metalness={0} />
+          // Garis dengan outline hitam tebal (gaya kartun vektor)
+          const OLine: React.FC<{
+            x1: number; y1: number; x2: number; y2: number; w: number; color: string; o?: number;
+          }> = ({x1, y1, x2, y2, w, color, o = 10}) => (
+            <>
+              <line x1={x1} y1={y1} x2={x2} y2={y2} stroke={OUT} strokeWidth={w + o * 2} strokeLinecap="round" />
+              <line x1={x1} y1={y1} x2={x2} y2={y2} stroke={color} strokeWidth={w} strokeLinecap="round" />
+            </>
           );
 
-          const Blob: React.FC<{
-            p?: [number, number, number];
-            s?: [number, number, number];
-            r?: [number, number, number];
-            color: string;
-          }> = ({p = [0, 0, 0], s = [1, 1, 1], r = [0, 0, 0], color}) => (
-            <mesh position={p} scale={s} rotation={r} castShadow receiveShadow>
-              <sphereGeometry args={[1, 48, 36]} />
-              <Soft color={color} />
-            </mesh>
+          const Shoe: React.FC<{x: number; y: number; flip?: boolean; rot?: number}> = ({x, y, flip, rot = 0}) => (
+            <g transform={`translate(${x} ${y}) rotate(${rot}) scale(${flip ? -1 : 1} 1)`}>
+              <path
+                d="M-62 -10 Q-60 -44 -12 -48 L30 -42 Q72 -36 74 -6 L74 16 L-62 16 Z"
+                fill={SHOE} stroke={OUT} strokeWidth={10} strokeLinejoin="round"
+              />
+              <path d="M-6 -36 L28 -20" stroke="#ffffff" strokeWidth={8} strokeLinecap="round" />
+              <path
+                d="M-66 10 L78 10 L78 30 Q78 36 72 36 L-60 36 Q-66 36 -66 30 Z"
+                fill="#ffffff" stroke={OUT} strokeWidth={10} strokeLinejoin="round"
+              />
+            </g>
           );
 
-          const Capsule: React.FC<{
-            p?: [number, number, number];
-            radius: number;
-            length: number;
-            color: string;
-          }> = ({p = [0, 0, 0], radius, length, color}) => (
-            <mesh position={p} castShadow receiveShadow>
-              <capsuleGeometry args={[radius, length, 10, 24]} />
-              <Soft color={color} />
-            </mesh>
-          );
+          const Arm: React.FC<{side: 1 | -1; angle: number}> = ({side, angle}) => {
+            const px = 100 * side;
+            return (
+              <g transform={`rotate(${angle} ${px} 1150)`}>
+                <OLine x1={px} y1={1150} x2={165 * side} y2={1225} w={58} color={SHIRT} />
+                <OLine x1={165 * side} y1={1225} x2={150 * side} y2={1288} w={32} color={SKIN} />
+                <circle cx={150 * side} cy={1306} r={34} fill={SKIN} stroke={OUT} strokeWidth={10} />
+                <path d={`M${(138) * side} 1318 L${(136) * side} 1334 M${(152) * side} 1322 L${(152) * side} 1338`} stroke={OUT} strokeWidth={5} strokeLinecap="round" />
+              </g>
+            );
+          };
 
           const Character: React.FC = () => {
             const f = useCurrentFrame();
             const {fps} = useVideoConfig();
-
-            // Muncul dengan pantulan (pop-in)
-            const pop = spring({frame, fps, config: {damping: 9, stiffness: 110, mass: 0.8}} as any);
-            // squash & stretch kecil saat idle
             const t = f / fps;
-            const idle = Math.sin(t * Math.PI * 2 * 1.1);
-            const hop = Math.max(0, Math.sin(t * Math.PI * 2 * 1.1)) * 0.09 * interpolate(f, [30, 45], [0, 1], {extrapolateLeft: "clamp", extrapolateRight: "clamp"});
-            const squashY = 1 + idle * 0.018;
-            const squashXZ = 1 - idle * 0.012;
 
-            // Lambaian tangan kanan mulai ~frame 24
-            const raise = interpolate(f, [22, 44], [0, 1], {
-              extrapolateLeft: "clamp",
-              extrapolateRight: "clamp",
-              easing: Easing.out(Easing.back(1.6)),
-            });
-            const rightArm = interpolate(raise, [0, 1], [0.28, 2.55]) + Math.sin(f * 0.42) * 0.26 * raise;
-            const leftArm = -0.28 + Math.sin(t * 2.2) * 0.04;
+            // muncul dengan pantulan
+            const pop = spring({frame: f, fps, config: {damping: 8, stiffness: 120, mass: 0.7}});
+            const sy = pop * (1 + Math.sin(t * Math.PI * 2 * 1.8) * 0.012);
+            const sx = pop * (1 - Math.sin(t * Math.PI * 2 * 1.8) * 0.008);
 
-            // Kepala miring pelan
-            const headTilt = Math.sin(t * 1.9) * 0.05;
-            const headNod = Math.sin(t * 2.6) * 0.025;
+            // bobbing badan atas
+            const bob = Math.sin(t * Math.PI * 2 * 1.8) * 9;
+            const headBob = Math.sin(t * Math.PI * 2 * 1.8 - 0.6) * 6;
+            const tilt = Math.sin(t * 2.0) * 3;
 
-            // Kedip
-            const m = f % 70;
-            const blink = m > 62 && m < 67 ? 0.1 : 1;
+            // kedip
+            const m = f % 66;
+            const blink = m > 58 && m < 63 ? 0.08 : 1;
 
-            // Daun di kepala bergoyang
-            const leaf = Math.sin(t * 5) * 0.18;
+            // arah pandang pupil (setelah muncul)
+            const look = interpolate(f, [28, 40], [0, 1], {extrapolateLeft: "clamp", extrapolateRight: "clamp"});
+            const px = Math.sin(t * 1.7) * 16 * look;
+            const py = Math.cos(t * 1.3) * 6 * look;
+
+            // mulut "oh" yang bergerak
+            const mouthRy = 42 + Math.sin(t * 7) * 6;
+            const mouthRx = 34 + Math.sin(t * 7 + 1) * 3;
+
+            // alis naik-turun
+            const brow = Math.sin(t * 3) * 4 - 4;
+
+            // lengan goyang
+            const armL = Math.sin(t * 5) * 4;
+            const armR = Math.sin(t * 5 + 1.5) * 4;
+
+            // bayangan
+            const shadowS = 1 - bob / 200;
 
             return (
-              <group position={[0, hop, 0]} scale={[pop * squashXZ, pop * squashY, pop * squashXZ]}>
+              <g transform={`translate(540 1500) scale(${sx} ${sy}) translate(0 -1500)`}>
+                {/* bayangan tanah */}
+                <ellipse cx={0} cy={1500} rx={250 * shadowS} ry={34} fill="#000" opacity={0.28} />
+
                 {/* KAKI */}
-                {[-0.26, 0.26].map((x, i) => (
-                  <group key={i} position={[x, 0, 0]}>
-                    <Capsule p={[0, 0.34, 0]} radius={0.19} length={0.08} color={SHORTS} />
-                    <Blob p={[0, 0.12, 0.07]} s={[0.24, 0.13, 0.32]} color={SHOE} />
-                    <Blob p={[0, 0.03, 0.07]} s={[0.245, 0.04, 0.325]} color={SOLE} />
-                  </group>
-                ))}
+                <OLine x1={-50} y1={1290} x2={-175} y2={1468} w={50} color={PANTS} />
+                <OLine x1={55} y1={1290} x2={135} y2={1430} w={50} color={PANTS} />
+                <Shoe x={-198} y={1478} rot={-6} />
+                <Shoe x={170} y={1442} flip rot={4} />
 
-                {/* BADAN / HOODIE */}
-                <Blob p={[0, 0.78, 0]} s={[0.62, 0.52, 0.5]} color={HOODIE} />
-                <Blob p={[0, 0.52, 0.02]} s={[0.6, 0.12, 0.49]} color={HOODIE_DARK} />
-                {/* kantong */}
-                <Blob p={[0, 0.7, 0.44]} s={[0.3, 0.14, 0.07]} color={HOODIE_DARK} />
-                {/* tudung di belakang */}
-                <Blob p={[0, 1.18, -0.3]} s={[0.4, 0.2, 0.2]} color={HOODIE_DARK} />
+                <g transform={`translate(0 ${bob})`}>
+                  {/* KAOS */}
+                  <path
+                    d="M-95 1110 L95 1110 L112 1300 Q0 1335 -112 1300 Z"
+                    fill={SHIRT} stroke={OUT} strokeWidth={10} strokeLinejoin="round"
+                  />
+                  <path d="M-110 1276 Q0 1312 110 1276 L112 1300 Q0 1335 -112 1300 Z" fill={SHIRT_DARK} />
+                  <path d="M-38 1112 L0 1160 L38 1112 Z" fill="#ffffff" stroke={OUT} strokeWidth={8} strokeLinejoin="round" />
+                  <circle cx={-8} cy={1215} r={11} fill="#fff" />
+                  <circle cx={-14} cy={1262} r={11} fill="#fff" />
 
-                {/* LENGAN KIRI */}
-                <group position={[-0.58, 0.98, 0]} rotation={[0, 0, leftArm]}>
-                  <Capsule p={[0, -0.22, 0]} radius={0.15} length={0.22} color={HOODIE} />
-                  <Blob p={[0, -0.5, 0.01]} s={[0.17, 0.17, 0.17]} color={SKIN} />
-                </group>
+                  {/* LENGAN */}
+                  <Arm side={-1} angle={armL} />
+                  <Arm side={1} angle={armR} />
 
-                {/* LENGAN KANAN (melambai) */}
-                <group position={[0.58, 0.98, 0]} rotation={[0, 0, rightArm]}>
-                  <Capsule p={[0, -0.22, 0]} radius={0.15} length={0.22} color={HOODIE} />
-                  <Blob p={[0, -0.5, 0.01]} s={[0.17, 0.17, 0.17]} color={SKIN} />
-                </group>
+                  {/* KEPALA */}
+                  <g transform={`translate(0 ${headBob - bob * 0.4}) rotate(${tilt} 0 1000)`}>
+                    {/* wajah */}
+                    <circle cx={0} cy={905} r={205} fill={SKIN} stroke={OUT} strokeWidth={12} />
+                    <path d="M-150 1040 Q0 1130 150 1040 Q120 1100 0 1110 Q-120 1100 -150 1040 Z" fill={SKIN_SHADE} opacity={0.6} />
 
-                {/* KEPALA */}
-                <group position={[0, 1.88, 0]} rotation={[headNod, 0, headTilt]}>
-                  {/* telinga */}
-                  <Blob p={[-0.93, -0.05, 0]} s={[0.12, 0.17, 0.12]} color={SKIN_DARK} />
-                  <Blob p={[0.93, -0.05, 0]} s={[0.12, 0.17, 0.12]} color={SKIN_DARK} />
+                    {/* rambut samping */}
+                    <path d="M-200 880 Q-205 960 -170 1005 Q-178 930 -150 870 Z" fill={HAIR} />
+                    <path d="M200 880 Q205 960 170 1005 Q178 930 150 870 Z" fill={HAIR} />
 
-                  {/* kepala bulat besar */}
-                  <Blob s={[0.97, 0.9, 0.9]} color={SKIN} />
+                    {/* pipi */}
+                    <ellipse cx={-148} cy={1005} rx={44} ry={28} fill={BLUSH} opacity={0.65} />
+                    <ellipse cx={148} cy={1012} rx={44} ry={28} fill={BLUSH} opacity={0.65} />
 
-                  {/* mata */}
-                  {[-0.33, 0.33].map((x, i) => (
-                    <mesh key={i} position={[x, 0.0, 0.82]} scale={[0.105, 0.145 * blink, 0.06]} castShadow>
-                      <sphereGeometry args={[1, 32, 24]} />
-                      <meshStandardMaterial color={EYE} roughness={0.25} />
-                    </mesh>
-                  ))}
-                  {/* kilau mata */}
-                  {[-0.33, 0.33].map((x, i) => (
-                    <mesh key={i} position={[x + 0.03, 0.05, 0.86]} scale={[0.028, 0.028 * blink, 0.02]}>
-                      <sphereGeometry args={[1, 12, 12]} />
-                      <meshBasicMaterial color="#ffffff" />
-                    </mesh>
-                  ))}
+                    {/* kacamata + mata */}
+                    <g transform={`translate(0 935) scale(1 ${blink}) translate(0 -935)`}>
+                      <circle cx={-82} cy={935} r={72} fill="#ffffff" stroke={GLASS} strokeWidth={14} />
+                      <circle cx={82} cy={935} r={72} fill="#ffffff" stroke={GLASS} strokeWidth={14} />
+                      <circle cx={-82 + px} cy={940 + py} r={32} fill="#3d2418" />
+                      <circle cx={82 + px} cy={940 + py} r={32} fill="#3d2418" />
+                      <circle cx={-70 + px} cy={926 + py} r={10} fill="#ffffff" />
+                      <circle cx={94 + px} cy={926 + py} r={10} fill="#ffffff" />
+                    </g>
+                    <path d="M-12 930 Q0 922 12 930" stroke={GLASS} strokeWidth={12} fill="none" strokeLinecap="round" />
 
-                  {/* pipi merona */}
-                  <Blob p={[-0.55, -0.2, 0.68]} s={[0.13, 0.075, 0.04]} r={[0, -0.5, 0]} color={BLUSH} />
-                  <Blob p={[0.55, -0.2, 0.68]} s={[0.13, 0.075, 0.04]} r={[0, 0.5, 0]} color={BLUSH} />
+                    {/* alis */}
+                    <path d={`M-140 ${862 + brow} Q-80 ${842 + brow} -30 ${866 + brow}`} stroke="#6b4a30" strokeWidth={14} fill="none" strokeLinecap="round" />
+                    <path d={`M30 ${866 + brow} Q80 ${842 + brow} 140 ${862 + brow}`} stroke="#6b4a30" strokeWidth={14} fill="none" strokeLinecap="round" />
 
-                  {/* senyum */}
-                  <mesh position={[0, -0.2, 0.84]} rotation={[0, 0, Math.PI]}>
-                    <torusGeometry args={[0.085, 0.02, 12, 32, Math.PI]} />
-                    <meshStandardMaterial color="#8c3b3b" roughness={0.5} />
-                  </mesh>
+                    {/* hidung */}
+                    <path d="M4 985 Q22 990 14 1010" stroke="#d9a07a" strokeWidth={8} fill="none" strokeLinecap="round" />
 
-                  {/* tunas daun di kepala */}
-                  <group position={[0, 0.88, 0]} rotation={[0, 0, leaf * 0.5]}>
-                    <Capsule p={[0, 0.1, 0]} radius={0.028} length={0.14} color={LEAF} />
-                    <Blob p={[-0.1, 0.27, 0]} s={[0.12, 0.06, 0.04]} r={[0, 0, 0.6 + leaf]} color={LEAF} />
-                    <Blob p={[0.1, 0.27, 0]} s={[0.12, 0.06, 0.04]} r={[0, 0, -0.6 - leaf]} color={LEAF} />
-                  </group>
-                </group>
+                    {/* mulut terbuka */}
+                    <ellipse cx={0} cy={1068} rx={mouthRx} ry={mouthRy} fill="#5a1f22" stroke={OUT} strokeWidth={9} />
+                    <ellipse cx={0} cy={1068 + mouthRy * 0.5} rx={mouthRx * 0.62} ry={mouthRy * 0.36} fill="#f07a7a" />
 
-                {/* bayangan kontak di tanah */}
-                <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.012, 0.02]}>
-                  <circleGeometry args={[0.95, 48]} />
-                  <meshBasicMaterial color="#5c6a35" transparent opacity={0.32} />
-                </mesh>
-              </group>
+                    {/* TOPI */}
+                    <path d="M-218 868 Q-222 690 0 684 Q222 690 218 868 Z" fill={CAP} stroke={OUT} strokeWidth={12} strokeLinejoin="round" />
+                    <path d="M-170 800 Q-120 705 -40 692 Q-130 740 -170 800 Z" fill={CAP_DARK} opacity={0.35} />
+                    <path d="M-12 690 Q-26 770 -22 850" stroke="#ffffff" strokeWidth={13} fill="none" strokeLinecap="round" />
+                    <path d="M52 692 Q58 770 56 850" stroke="#ffffff" strokeWidth={13} fill="none" strokeLinecap="round" />
+                    <ellipse cx={-80} cy={712} rx={52} ry={14} fill="#ffffff" opacity={0.55} />
+                    {/* brim */}
+                    <path d="M-240 852 Q0 800 244 870" stroke={OUT} strokeWidth={46} fill="none" strokeLinecap="round" />
+                    <path d="M-240 852 Q0 800 244 870" stroke={CAP} strokeWidth={26} fill="none" strokeLinecap="round" />
+                  </g>
+                </g>
+              </g>
             );
           };
 
-          const Scene: React.FC = () => {
-            return (
-              <>
-                <color attach="background" args={["#9fcdee"]} />
-                <fog attach="fog" args={["#b7d8ec", 14, 42]} />
+          export const CartoonFive: React.FC = () => (
+            <AbsoluteFill style={{backgroundColor: "#1c120b"}}>
+              <svg width="100%" height="100%" viewBox="0 0 1080 1920" xmlns="http://www.w3.org/2000/svg">
+                <defs>
+                  <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0" stopColor="#120b07" />
+                    <stop offset="1" stopColor="#2a1b10" />
+                  </linearGradient>
+                  <linearGradient id="ground" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0" stopColor="#5a3f26" />
+                    <stop offset="1" stopColor="#2e2014" />
+                  </linearGradient>
+                  <radialGradient id="spot" cx="0.5" cy="0.45" r="0.6">
+                    <stop offset="0" stopColor="#ffffff" stopOpacity="0.16" />
+                    <stop offset="1" stopColor="#ffffff" stopOpacity="0" />
+                  </radialGradient>
+                </defs>
 
-                <ambientLight intensity={0.85} />
-                <hemisphereLight args={["#dff1ff", "#8c9a58", 0.9]} />
-                <directionalLight
-                  position={[-4, 8, 6]}
-                  intensity={2.2}
-                  castShadow
-                  shadow-mapSize-width={2048}
-                  shadow-mapSize-height={2048}
-                  shadow-camera-left={-6}
-                  shadow-camera-right={6}
-                  shadow-camera-top={6}
-                  shadow-camera-bottom={-6}
-                  shadow-bias={-0.0004}
-                />
-                <directionalLight position={[4, 3, -3]} intensity={0.5} />
-
+                <rect width="1080" height="1920" fill="url(#bg)" />
                 {/* TANAH SAJA */}
-                <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 0]} receiveShadow>
-                  <planeGeometry args={[300, 300]} />
-                  <meshStandardMaterial color="#a8b36e" roughness={1} />
-                </mesh>
+                <rect x="0" y="1130" width="1080" height="790" fill="url(#ground)" />
+                <rect x="0" y="1126" width="1080" height="8" fill="#6d4e31" opacity={0.6} />
+                <rect width="1080" height="1920" fill="url(#spot)" />
 
                 <Character />
-              </>
-            );
-          };
-
-          export const ChibiFive: React.FC = () => (
-            <AbsoluteFill style={{backgroundColor: "#9fcdee"}}>
-              <ThreeCanvas
-                width={1080}
-                height={1920}
-                shadows
-                camera={{
-                  position: [0, 1.9, 7.6],
-                  fov: 34,
-                  near: 0.1,
-                  far: 100,
-                  rotation: [-0.08, 0, 0],
-                }}
-                gl={{antialias: true, powerPreference: "high-performance"}}
-              >
-                <Scene />
-              </ThreeCanvas>
+              </svg>
             </AbsoluteFill>
           );
           EOF
 
-          # perbaikan kecil: variabel "frame" harus "f"
-          sed -i 's/spring({frame, fps,/spring({frame: f, fps,/' src/videos/chibi/Chibi.tsx
-
           cat > src/Root.tsx <<'EOF'
           import React from "react";
           import { Composition } from "remotion";
-          import { ChibiFive } from "./videos/chibi/Chibi";
+          import { CartoonFive } from "./videos/cartoon/Cartoon";
 
           export const Root: React.FC = () => (
             <Composition
-              id="ChibiFive"
-              component={ChibiFive}
+              id="CartoonFive"
+              component={CartoonFive}
               durationInFrames={150}
               fps={30}
               width={1080}
@@ -267,23 +248,21 @@ jobs:
           );
           EOF
 
-      - name: Render chibi 3D animation
+      - name: Render cartoon animation
         working-directory: project/studio
         run: |
           mkdir -p out
-          npx remotion render src/index.ts ChibiFive out/chibi-3d-5s.mp4 \
+          npx remotion render src/index.ts CartoonFive out/kartun-5s.mp4 \
             --frames=0-149 \
             --codec=h264 \
             --crf=18 \
-            --scale=0.75 \
-            --gl=swangle \
             --timeout=120000 \
             --concurrency=2
 
       - name: Upload MP4
         uses: actions/upload-artifact@v4
         with:
-          name: chibi-3d-5s
-          path: project/studio/out/chibi-3d-5s.mp4
+          name: kartun-5s
+          path: project/studio/out/kartun-5s.mp4
           if-no-files-found: error
           retention-days: 7
