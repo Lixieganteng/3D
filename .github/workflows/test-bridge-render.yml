@@ -172,3 +172,232 @@ jobs:
           def add_rounded_capsule(name, radius=0.06, length=0.25, location=(0, 0, 0), rotation=(0, 0, 0), mat=None, parent=None):
               bpy.ops.mesh.primitive_uv_sphere_add(segments=24, ring_count=16, radius=radius, location=(0, 0, 0))
               obj = bpy.context.active_object
+"""
+Karakter Chibi 3D + Animasi Lengkap 5 Detik (150 frame @ 30 fps)
+Kompatibel dengan Blender 3.6+ dan 4.x (Headless Cycles CPU -> MP4)
+"""
+
+import math
+import os
+import bpy
+
+# Konfigurasi Durasi 5 Detik (30 fps x 5 detik = 150 frame)
+OUTPUT_PATH = os.environ.get("RENDER_OUTPUT", os.path.abspath("chibi_video_5s.mp4"))
+RES_X = int(os.environ.get("RENDER_RES_X", "1080"))
+RES_Y = int(os.environ.get("RENDER_RES_Y", "1080"))
+FPS = int(os.environ.get("RENDER_FPS", "30"))
+TOTAL_FRAMES = int(os.environ.get("RENDER_FRAMES", "150"))
+SAMPLES = int(os.environ.get("RENDER_SAMPLES", "32"))
+
+
+def hex_to_linear(hex_str: str):
+    hex_str = hex_str.lstrip("#")
+    r = int(hex_str[0:2], 16) / 255.0
+    g = int(hex_str[2:4], 16) / 255.0
+    b = int(hex_str[4:6], 16) / 255.0
+
+    def srgb_to_lin(c):
+        return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+
+    return (srgb_to_lin(r), srgb_to_lin(g), srgb_to_lin(b), 1.0)
+
+
+def set_bsdf(bsdf, name: str, value):
+    if name in bsdf.inputs:
+        bsdf.inputs[name].default_value = value
+
+
+def make_material(
+    name: str,
+    hex_color: str,
+    roughness: float = 0.55,
+    specular: float = 0.35,
+    subsurface: float = 0.0,
+    coat: float = 0.0,
+    metallic: float = 0.0,
+):
+    mat = bpy.data.materials.new(name=name)
+    mat.use_nodes = True
+    nt = mat.node_tree
+    bsdf = nt.nodes.get("Principled BSDF") or nt.nodes.new("ShaderNodeBsdfPrincipled")
+
+    set_bsdf(bsdf, "Base Color", hex_to_linear(hex_color))
+    set_bsdf(bsdf, "Roughness", roughness)
+    set_bsdf(bsdf, "Metallic", metallic)
+    set_bsdf(bsdf, "Specular IOR Level", specular)
+    set_bsdf(bsdf, "Specular", specular)
+    set_bsdf(bsdf, "Subsurface Weight", subsurface)
+    set_bsdf(bsdf, "Subsurface", subsurface)
+    set_bsdf(bsdf, "Coat Weight", coat)
+    set_bsdf(bsdf, "Clearcoat", coat)
+    return mat
+
+
+def assign_mat(obj, mat):
+    if obj.data.materials:
+        obj.data.materials[0] = mat
+    else:
+        obj.data.materials.append(mat)
+
+
+def smooth_shade(obj):
+    if obj.type == "MESH":
+        for poly in obj.data.polygons:
+            poly.use_smooth = True
+
+
+def add_subsurf(obj, levels: int = 2):
+    mod = obj.modifiers.new(name="Subsurf", type="SUBSURF")
+    mod.levels = levels
+    mod.render_levels = levels
+    return mod
+
+
+def clear_scene():
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+
+
+def create_empty(name: str, location=(0, 0, 0), parent=None):
+    empty = bpy.data.objects.new(name, None)
+    empty.empty_display_type = "PLAIN_AXES"
+    empty.empty_display_size = 0.15
+    empty.location = location
+    bpy.context.scene.collection.objects.link(empty)
+    if parent:
+        empty.parent = parent
+    return empty
+
+
+def add_uv_sphere(name, radius=1.0, location=(0, 0, 0), scale=(1, 1, 1), rotation=(0, 0, 0), mat=None, parent=None, segments=32, rings=24):
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=segments, ring_count=rings, radius=radius, location=location)
+    obj = bpy.context.active_object
+    obj.name = name
+    obj.scale = scale
+    obj.rotation_euler = rotation
+    smooth_shade(obj)
+    if mat:
+        assign_mat(obj, mat)
+    if parent:
+        obj.parent = parent
+    return obj
+
+
+def add_cylinder(name, radius=0.1, depth=0.5, location=(0, 0, 0), scale=(1, 1, 1), rotation=(0, 0, 0), mat=None, parent=None, vertices=28):
+    bpy.ops.mesh.primitive_cylinder_add(vertices=vertices, radius=radius, depth=depth, location=location)
+    obj = bpy.context.active_object
+    obj.name = name
+    obj.scale = scale
+    obj.rotation_euler = rotation
+    smooth_shade(obj)
+    if mat:
+        assign_mat(obj, mat)
+    if parent:
+        obj.parent = parent
+    return obj
+
+
+def add_rounded_capsule(name, radius=0.06, length=0.25, location=(0, 0, 0), rotation=(0, 0, 0), mat=None, parent=None):
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=24, ring_count=16, radius=radius, location=(0, 0, 0))
+    obj = bpy.context.active_object
+    obj.name = name
+    for v in obj.data.vertices:
+        if v.co.z > 0.001:
+            v.co.z += length * 0.5
+        elif v.co.z < -0.001:
+            v.co.z -= length * 0.5
+    obj.location = location
+    obj.rotation_euler = rotation
+    smooth_shade(obj)
+    if mat:
+        assign_mat(obj, mat)
+    if parent:
+        obj.parent = parent
+    return obj
+
+
+def add_curve_tube(name, points, radii, bevel_depth=0.06, mat=None, parent=None):
+    curve_data = bpy.data.curves.new(name=name + "_Curve", type="CURVE")
+    curve_data.dimensions = "3D"
+    curve_data.resolution_u = 16
+    curve_data.bevel_depth = bevel_depth
+    curve_data.bevel_resolution = 6
+    curve_data.use_fill_caps = True
+
+    spline = curve_data.splines.new("NURBS")
+    spline.points.add(len(points) - 1)
+    for i, (pt, rad) in enumerate(zip(points, radii)):
+        spline.points[i].co = (pt[0], pt[1], pt[2], 1.0)
+        spline.points[i].radius = rad
+    spline.use_endpoint_u = True
+    spline.order_u = min(4, len(points))
+
+    obj = bpy.data.objects.new(name, curve_data)
+    bpy.context.scene.collection.objects.link(obj)
+    if mat:
+        obj.data.materials.append(mat)
+    if parent:
+        obj.parent = parent
+    return obj
+
+
+def animate_character_5s(
+    scene,
+    char_root,
+    body_pivot,
+    head_pivot,
+    arm_l_pivot,
+    hand_l_pivot,
+    arm_r_pivot,
+    eyes,
+    grass_groups,
+    cam_pivot,
+    cam_obj,
+):
+    """
+    Koreografi Animasi 5 Detik (150 frame @ 30 fps):
+    - Detik 0.0 - 1.0 (frame 1-30)   : Kamera masuk, karakter memantul & melambai peace sign
+    - Detik 1.0 - 2.5 (frame 31-75)  : Kepala miring imut + kedipan mata (frame 45)
+    - Detik 2.5 - 3.5 (frame 76-105) : Lompatan kecil ceria + squash & stretch
+    - Detik 3.5 - 5.0 (frame 106-150): Kedipan kedua (frame 120) & loop mulus ke posisi awal
+    """
+    scene.frame_start = 1
+    scene.frame_end = TOTAL_FRAMES
+
+    for f in range(1, TOTAL_FRAMES + 1):
+        t = (f - 1) / TOTAL_FRAMES
+        ang = t * 2.0 * math.pi
+
+        # 1. Lompatan kecil di detik 2.5 - 3.5 + pantulan ritmis
+        jump_z = 0.0
+        squash_x = 1.0
+        squash_z = 1.0
+        if 76 <= f <= 105:
+            jt = (f - 76) / 29.0
+            jump_arc = math.sin(jt * math.pi)
+            jump_z = 0.14 * jump_arc
+            squash_z = 1.0 + 0.06 * jump_arc
+            squash_x = 1.0 - 0.04 * jump_arc
+        else:
+            bounce = abs(math.sin(ang * 3.0))
+            jump_z = 0.022 * bounce
+            squash_z = 1.0 - 0.02 * (1.0 - bounce)
+            squash_x = 1.0 + 0.015 * (1.0 - bounce)
+
+        char_root.location.z = jump_z
+        char_root.keyframe_insert("location", frame=f)
+
+        body_pivot.scale = (squash_x, squash_x, squash_z)
+        body_pivot.keyframe_insert("scale", frame=f)
+
+        # 2. Kepala mengangguk & miring ceria
+        head_pivot.rotation_euler = (
+            math.radians(4.0 * math.sin(ang * 2.0)),
+            math.radians(7.0 * math.sin(ang)),
+            math.radians(6.0 * math.cos(ang)),
+        )
+        head_pivot.keyframe_insert("rotation_euler", frame=f)
+
+        # 3. Tangan kiri (pose peace sign) melambai
+        arm_l_pivot.rotation_euler = (
+            0,
+            math.radians(12.0 * math.sin(
