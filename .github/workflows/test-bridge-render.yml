@@ -1,5 +1,5 @@
 
-name: Three.js Chibi Character Studio
+name: Blender Chibi 3D - 5 Seconds
 
 on:
   workflow_dispatch:
@@ -10,534 +10,517 @@ permissions:
 jobs:
   render:
     runs-on: ubuntu-latest
+    timeout-minutes: 60
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 20
-
-      - name: Create project package
+      - name: Install Blender and FFmpeg
         run: |
-          mkdir -p project/src
-          cat > project/package.json <<'EOF'
-          {
-            "name": "threejs-chibi-studio",
-            "version": "1.0.0",
-            "private": true,
-            "type": "module",
-            "scripts": {
-              "render": "remotion render src/index.jsx Character out/chibi-360-preview.mp4"
-            },
-            "dependencies": {
-              "@react-three/drei": "9.122.0",
-              "@react-three/fiber": "8.18.0",
-              "@remotion/cli": "4.0.545",
-              "@remotion/three": "4.0.545",
-              "react": "18.3.1",
-              "react-dom": "18.3.1",
-              "remotion": "4.0.545",
-              "three": "0.170.0"
-            }
-          }
-          EOF
+          sudo apt-get update
+          sudo apt-get install -y blender ffmpeg
 
-      - name: Create 3D character scene
+      - name: Create Blender project
         run: |
-          cat > project/src/index.jsx <<'EOF'
-          import React, {useMemo} from 'react';
-          import {
-            Composition,
-            registerRoot,
-            useCurrentFrame,
-            useVideoConfig
-          } from 'remotion';
-          import {ThreeCanvas} from '@remotion/three';
-          import {RoundedBox} from '@react-three/drei';
-          import * as THREE from 'three';
+          mkdir -p project
+          cat > project/create_scene.py <<'PY'
+          import bpy
+          import math
+          from mathutils import Vector
 
-          const COLORS = {
-            skin: '#f5d2b5',
-            skinDark: '#dca98e',
-            hair: '#38251f',
-            hairLight: '#52372d',
-            jacket: '#20a6a0',
-            jacketDark: '#147b79',
-            shirt: '#fff0d5',
-            pants: '#263c68',
-            shoes: '#f3c6d0',
-            sole: '#fff2dc',
-            eyes: '#171313',
-            blush: '#ed9b9d'
-          };
+          # -----------------------------
+          # RESET SCENE
+          # -----------------------------
+          bpy.ops.object.select_all(action='SELECT')
+          bpy.ops.object.delete(use_global=False)
 
-          function Organic({position, scale, color, deform = 0}) {
-            const geometry = useMemo(() => {
-              const geo = new THREE.SphereGeometry(1, 48, 40);
-              const p = geo.attributes.position;
+          scene = bpy.context.scene
+          scene.render.engine = 'BLENDER_EEVEE_NEXT' if bpy.app.version >= (4, 2, 0) else 'BLENDER_EEVEE'
 
-              for (let i = 0; i < p.count; i++) {
-                const x = p.getX(i);
-                const y = p.getY(i);
-                const z = p.getZ(i);
-                const wave = Math.sin(x * 5) * Math.cos(y * 4) * deform;
-                p.setXYZ(i, x * (1 + wave), y * (1 + wave), z * (1 + wave));
-              }
+          scene.render.resolution_x = 720
+          scene.render.resolution_y = 1280
+          scene.render.resolution_percentage = 100
+          scene.render.fps = 30
+          scene.frame_start = 1
+          scene.frame_end = 150
 
-              geo.computeVertexNormals();
-              return geo;
-            }, [deform]);
+          scene.render.image_settings.file_format = 'FFMPEG'
+          scene.render.ffmpeg.format = 'MPEG4'
+          scene.render.ffmpeg.codec = 'H264'
+          scene.render.ffmpeg.constant_rate_factor = 'MEDIUM'
+          scene.render.ffmpeg.ffmpeg_preset = 'GOOD'
+          scene.render.filepath = '/github/workspace/output/chibi-5-seconds.mp4'
 
-            return (
-              <mesh position={position} scale={scale} geometry={geometry} castShadow>
-                <meshStandardMaterial color={color} roughness={0.82} />
-              </mesh>
-            );
-          }
+          scene.render.resolution_percentage = 100
+          scene.render.image_settings.color_mode = 'RGB'
+          scene.render.film_transparent = False
 
-          function Tube({points, radius, color}) {
-            const geometry = useMemo(() => {
-              const curve = new THREE.CatmullRomCurve3(
-                points.map((p) => new THREE.Vector3(...p))
-              );
-              return new THREE.TubeGeometry(curve, 32, radius, 10, false);
-            }, [points, radius]);
+          # Eevee quality
+          scene.render.engine = 'BLENDER_EEVEE_NEXT' if bpy.app.version >= (4, 2, 0) else 'BLENDER_EEVEE'
+          scene.render.image_settings.color_depth = '8'
+          scene.render.use_file_extension = True
 
-            return (
-              <mesh geometry={geometry} castShadow>
-                <meshStandardMaterial color={color} roughness={0.8} />
-              </mesh>
-            );
-          }
+          # Color management
+          scene.view_settings.view_transform = 'AgX'
+          scene.view_settings.look = 'AgX - Medium High Contrast'
+          scene.view_settings.exposure = 0
+          scene.view_settings.gamma = 1
 
-          function HairCap() {
-            const geometry = useMemo(() => {
-              const vertices = [];
-              const indices = [];
-              const rings = 24;
-              const segments = 64;
+          # -----------------------------
+          # MATERIALS
+          # -----------------------------
+          def material(name, color, roughness=0.72, metallic=0):
+              mat = bpy.data.materials.new(name)
+              mat.diffuse_color = (*color, 1)
+              mat.use_nodes = True
+              bsdf = mat.node_tree.nodes.get('Principled BSDF')
+              bsdf.inputs['Base Color'].default_value = (*color, 1)
+              bsdf.inputs['Roughness'].default_value = roughness
+              bsdf.inputs['Metallic'].default_value = metallic
+              return mat
 
-              for (let r = 0; r <= rings; r++) {
-                const v = r / rings;
-                const theta = v * Math.PI * 0.5;
+          skin = material('Warm cream skin', (0.82, 0.64, 0.49))
+          skin_light = material('Skin highlights', (0.94, 0.77, 0.63))
+          hair = material('Deep chocolate hair', (0.075, 0.035, 0.027))
+          hair2 = material('Hair warm brown', (0.14, 0.075, 0.052))
+          teal = material('Turquoise jacket', (0.015, 0.55, 0.52))
+          teal_dark = material('Jacket seams', (0.018, 0.31, 0.30))
+          shirt = material('Cream shirt', (0.96, 0.88, 0.72))
+          pants = material('Navy trousers', (0.035, 0.075, 0.19))
+          pink = material('Pastel pink shoes', (0.86, 0.59, 0.66))
+          sole = material('Shoe soles', (0.96, 0.88, 0.77))
+          eye_mat = material('Dark eyes', (0.012, 0.009, 0.012), 0.25)
+          white = material('Eye shine', (1, 0.97, 0.9), 0.2)
+          blush = material('Rosy cheeks', (0.88, 0.39, 0.42))
+          mouth_mat = material('Mouth', (0.19, 0.055, 0.06))
+          nose_mat = material('Nose', (0.72, 0.43, 0.32))
 
-                for (let s = 0; s <= segments; s++) {
-                  const u = (s / segments) * Math.PI * 2;
-                  const wave = Math.sin(u * 7) * 0.045;
-                  const edge = 1.0 + wave;
+          # -----------------------------
+          # MODEL HELPERS
+          # -----------------------------
+          root = bpy.data.objects.new('CHARACTER_ROOT', None)
+          bpy.context.collection.objects.link(root)
 
-                  const x = Math.sin(theta) * Math.cos(u) * 0.88 * edge;
-                  const z = Math.sin(theta) * Math.sin(u) * 0.78 * edge;
-                  const y = 0.42 + Math.cos(theta) * 0.58;
+          def attach(obj):
+              obj.parent = root
+              return obj
 
-                  vertices.push(x, y, z);
-                }
-              }
+          def smooth(obj):
+              if obj.type == 'MESH':
+                  for face in obj.data.polygons:
+                      face.use_smooth = True
+              return obj
 
-              for (let r = 0; r < rings; r++) {
-                for (let s = 0; s < segments; s++) {
-                  const a = r * (segments + 1) + s;
-                  const b = a + segments + 1;
-                  indices.push(a, b, a + 1, b, b + 1, a + 1);
-                }
-              }
+          def sphere(name, location, scale, mat, segments=40, rings=28):
+              bpy.ops.mesh.primitive_uv_sphere_add(
+                  segments=segments,
+                  ring_count=rings,
+                  location=location
+              )
+              obj = bpy.context.object
+              obj.name = name
+              obj.scale = scale
+              obj.data.materials.append(mat)
+              smooth(obj)
+              return attach(obj)
 
-              const geo = new THREE.BufferGeometry();
-              geo.setAttribute(
-                'position',
-                new THREE.Float32BufferAttribute(vertices, 3)
-              );
-              geo.setIndex(indices);
-              geo.computeVertexNormals();
-              return geo;
-            }, []);
+          def rounded_box(name, location, scale, mat, bevel=0.16):
+              bpy.ops.mesh.primitive_cube_add(size=1, location=location)
+              obj = bpy.context.object
+              obj.name = name
+              obj.dimensions = scale
+              bpy.ops.object.transform_apply(
+                  location=False, rotation=False, scale=True
+              )
+              obj.data.materials.append(mat)
 
-            return (
-              <mesh
-                geometry={geometry}
-                position={[0, 0.03, 0]}
-                castShadow
-              >
-                <meshStandardMaterial
-                  color={COLORS.hair}
-                  roughness={0.92}
-                  side={THREE.DoubleSide}
-                />
-              </mesh>
-            );
-          }
+              mod = obj.modifiers.new('Soft rounded edges', 'BEVEL')
+              mod.width = bevel
+              mod.segments = 5
 
-          function HairLocks() {
-            return (
-              <>
-                <Tube
-                  points={[
-                    [-0.68, 0.28, 0.1],
-                    [-0.58, 0.67, 0.25],
-                    [-0.25, 0.91, 0.32],
-                    [0.1, 0.91, 0.32],
-                    [0.42, 0.73, 0.25]
-                  ]}
-                  radius={0.16}
-                  color={COLORS.hairLight}
-                />
-                <Tube
-                  points={[
-                    [-0.52, 0.55, 0.3],
-                    [-0.35, 0.83, 0.43],
-                    [0.02, 1.0, 0.39],
-                    [0.35, 0.84, 0.32]
-                  ]}
-                  radius={0.13}
-                  color={COLORS.hair}
-                />
-                <Tube
-                  points={[
-                    [-0.77, 0.1, 0.02],
-                    [-0.86, -0.18, 0.06],
-                    [-0.77, -0.43, 0.08]
-                  ]}
-                  radius={0.15}
-                  color={COLORS.hair}
-                />
-                <Tube
-                  points={[
-                    [0.72, 0.17, 0.02],
-                    [0.82, -0.12, 0.05],
-                    [0.72, -0.39, 0.08]
-                  ]}
-                  radius={0.14}
-                  color={COLORS.hairLight}
-                />
-              </>
-            );
-          }
+              obj.modifiers.new('Weighted corner normals', 'WEIGHTED_NORMAL')
+              return attach(obj)
 
-          function Face({expression}) {
-            const mouthPoints = {
-              happy: [[-0.13, -0.27, 0.77], [0, -0.35, 0.81], [0.13, -0.27, 0.77]],
-              sad: [[-0.12, -0.36, 0.77], [0, -0.29, 0.8], [0.12, -0.36, 0.77]],
-              angry: [[-0.12, -0.32, 0.78], [0, -0.34, 0.8], [0.12, -0.32, 0.78]],
-              surprised: [[-0.06, -0.31, 0.78], [0, -0.4, 0.8], [0.06, -0.31, 0.78]],
-              crying: [[-0.12, -0.35, 0.78], [0, -0.38, 0.8], [0.12, -0.35, 0.78]],
-              neutral: [[-0.1, -0.34, 0.78], [0, -0.35, 0.8], [0.1, -0.34, 0.78]]
-            };
+          def tube(name, points, radius, mat):
+              curve = bpy.data.curves.new(name, 'CURVE')
+              curve.dimensions = '3D'
+              curve.resolution_u = 16
+              curve.bevel_depth = radius
+              curve.bevel_resolution = 4
 
-            const mouth = mouthPoints[expression] || mouthPoints.neutral;
-            const eyeY = expression === 'surprised' ? 0.04 : 0.0;
-            const eyeScale = expression === 'surprised' ? [0.105, 0.15, 0.055] : [0.09, 0.12, 0.055];
+              spline = curve.splines.new('BEZIER')
+              spline.bezier_points.add(len(points) - 1)
 
-            return (
-              <group>
-                <Organic
-                  position={[-0.28, eyeY, 0.72]}
-                  scale={eyeScale}
-                  color={COLORS.eyes}
-                />
-                <Organic
-                  position={[0.28, eyeY, 0.72]}
-                  scale={eyeScale}
-                  color={COLORS.eyes}
-                />
+              for p, co in zip(spline.bezier_points, points):
+                  p.co = co
+                  p.handle_left_type = 'AUTO'
+                  p.handle_right_type = 'AUTO'
 
-                <Organic
-                  position={[-0.31, 0.055, 0.77]}
-                  scale={[0.027, 0.035, 0.018]}
-                  color="#ffffff"
-                />
-                <Organic
-                  position={[0.25, 0.055, 0.77]}
-                  scale={[0.027, 0.035, 0.018]}
-                  color="#ffffff"
-                />
+              obj = bpy.data.objects.new(name, curve)
+              bpy.context.collection.objects.link(obj)
+              obj.data.materials.append(mat)
+              return attach(obj)
 
-                <Organic
-                  position={[-0.48, -0.2, 0.66]}
-                  scale={[0.13, 0.065, 0.025]}
-                  color={COLORS.blush}
-                />
-                <Organic
-                  position={[0.48, -0.2, 0.66]}
-                  scale={[0.13, 0.065, 0.025]}
-                  color={COLORS.blush}
-                />
+          # -----------------------------
+          # SHOES
+          # -----------------------------
+          for side in [-1, 1]:
+              x = side * 0.29
 
-                <Organic
-                  position={[0, -0.13, 0.79]}
-                  scale={[0.055, 0.045, 0.045]}
-                  color={COLORS.skinDark}
-                />
+              rounded_box(
+                  'Pink rounded sneaker',
+                  (x, -0.08, 0.24),
+                  (0.48, 0.70, 0.36),
+                  pink,
+                  0.16
+              )
 
-                <Tube points={mouth} radius={0.018} color="#713c3a" />
+              rounded_box(
+                  'Cream sneaker sole',
+                  (x, -0.09, 0.085),
+                  (0.49, 0.72, 0.12),
+                  sole,
+                  0.045
+              )
 
-                {expression === 'angry' && (
-                  <>
-                    <Tube
-                      points={[[-0.4, 0.2, 0.73], [-0.25, 0.14, 0.77], [-0.12, 0.2, 0.73]]}
-                      radius={0.025}
-                      color={COLORS.hair}
-                    />
-                    <Tube
-                      points={[[0.12, 0.2, 0.73], [0.25, 0.14, 0.77], [0.4, 0.2, 0.73]]}
-                      radius={0.025}
-                      color={COLORS.hair}
-                    />
-                  </>
-                )}
+          # -----------------------------
+          # LEGS
+          # -----------------------------
+          for side in [-1, 1]:
+              x = side * 0.27
 
-                {expression === 'sad' && (
-                  <>
-                    <Organic
-                      position={[-0.28, -0.18, 0.76]}
-                      scale={[0.035, 0.07, 0.025]}
-                      color="#83c8e8"
-                    />
-                    <Organic
-                      position={[0.28, -0.18, 0.76]}
-                      scale={[0.035, 0.07, 0.025]}
-                      color="#83c8e8"
-                    />
-                  </>
-                )}
-              </group>
-            );
-          }
+              sphere(
+                  'Rounded navy trouser leg',
+                  (x, 0, 0.88),
+                  (0.205, 0.25, 0.66),
+                  pants
+              )
 
-          function Character() {
-            const frame = useCurrentFrame();
-            const {fps} = useVideoConfig();
+          # -----------------------------
+          # BODY AND JACKET
+          # -----------------------------
+          rounded_box(
+              'Chubby jacket body',
+              (0, 0, 1.83),
+              (1.22, 0.62, 1.12),
+              teal,
+              0.24
+          )
 
-            const rotation = (frame / (fps * 5)) * Math.PI * 2;
-            const bob = Math.sin((frame / fps) * Math.PI * 2) * 0.035;
-            const expressions = [
-              'neutral',
-              'happy',
-              'surprised',
-              'sad',
-              'angry',
-              'crying'
-            ];
-            const expression = expressions[Math.floor(frame / 25) % expressions.length];
+          rounded_box(
+              'Cream shirt front',
+              (0, -0.322, 1.84),
+              (0.47, 0.045, 0.91),
+              shirt,
+              0.09
+          )
 
-            return (
-              <group rotation={[0, rotation, 0]} position={[0, bob, 0]}>
-                {/* Legs */}
-                <Organic
-                  position={[-0.25, -1.05, 0]}
-                  scale={[0.19, 0.52, 0.2]}
-                  color={COLORS.pants}
-                />
-                <Organic
-                  position={[0.25, -1.05, 0]}
-                  scale={[0.19, 0.52, 0.2]}
-                  color={COLORS.pants}
-                />
+          # Jacket collar
+          tube(
+              'Left collar',
+              [(-0.24, -0.36, 2.30), (-0.10, -0.39, 2.08), (0, -0.39, 2.20)],
+              0.055,
+              teal_dark
+          )
 
-                {/* Shoes */}
-                <RoundedBox
-                  args={[0.48, 0.22, 0.55]}
-                  radius={0.09}
-                  smoothness={4}
-                  position={[-0.28, -1.53, 0.1]}
-                  castShadow
-                >
-                  <meshStandardMaterial color={COLORS.shoes} roughness={0.85} />
-                </RoundedBox>
-                <RoundedBox
-                  args={[0.48, 0.22, 0.55]}
-                  radius={0.09}
-                  smoothness={4}
-                  position={[0.28, -1.53, 0.1]}
-                  castShadow
-                >
-                  <meshStandardMaterial color={COLORS.shoes} roughness={0.85} />
-                </RoundedBox>
-                <Organic
-                  position={[-0.28, -1.64, 0.12]}
-                  scale={[0.25, 0.055, 0.29]}
-                  color={COLORS.sole}
-                />
-                <Organic
-                  position={[0.28, -1.64, 0.12]}
-                  scale={[0.25, 0.055, 0.29]}
-                  color={COLORS.sole}
-                />
+          tube(
+              'Right collar',
+              [(0.24, -0.36, 2.30), (0.10, -0.39, 2.08), (0, -0.39, 2.20)],
+              0.055,
+              teal_dark
+          )
 
-                {/* Body */}
-                <RoundedBox
-                  args={[0.95, 1.0, 0.52]}
-                  radius={0.2}
-                  smoothness={6}
-                  position={[0, -0.18, 0]}
-                  castShadow
-                >
-                  <meshStandardMaterial color={COLORS.jacket} roughness={0.88} />
-                </RoundedBox>
+          # -----------------------------
+          # ARMS AND HANDS
+          # -----------------------------
+          for side in [-1, 1]:
+              x = side * 0.68
 
-                <RoundedBox
-                  args={[0.43, 0.82, 0.055]}
-                  radius={0.08}
-                  smoothness={4}
-                  position={[0, -0.19, 0.28]}
-                >
-                  <meshStandardMaterial color={COLORS.shirt} roughness={0.9} />
-                </RoundedBox>
+              sphere(
+                  'Rounded jacket sleeve',
+                  (x, 0, 1.88),
+                  (0.24, 0.29, 0.53),
+                  teal
+              )
 
-                {/* Jacket details */}
-                <Tube
-                  points={[[0, 0.28, 0.3], [-0.12, 0.08, 0.32], [-0.2, -0.05, 0.3]]}
-                  radius={0.035}
-                  color={COLORS.jacketDark}
-                />
-                <Tube
-                  points={[[0, 0.28, 0.3], [0.12, 0.08, 0.32], [0.2, -0.05, 0.3]]}
-                  radius={0.035}
-                  color={COLORS.jacketDark}
-                />
+              sphere(
+                  'Small cream hand',
+                  (side * 0.76, -0.015, 1.31),
+                  (0.19, 0.20, 0.19),
+                  skin_light
+              )
 
-                {/* Arms */}
-                <Tube
-                  points={[
-                    [-0.48, 0.18, 0],
-                    [-0.75, -0.05, 0.03],
-                    [-0.85, -0.48, 0.1]
-                  ]}
-                  radius={0.14}
-                  color={COLORS.jacket}
-                />
-                <Tube
-                  points={[
-                    [0.48, 0.18, 0],
-                    [0.75, -0.05, 0.03],
-                    [0.85, -0.48, 0.1]
-                  ]}
-                  radius={0.14}
-                  color={COLORS.jacket}
-                />
+          # -----------------------------
+          # NECK AND HEAD
+          # -----------------------------
+          sphere(
+              'Neck',
+              (0, 0, 2.39),
+              (0.25, 0.24, 0.25),
+              skin
+          )
 
-                <Organic
-                  position={[-0.85, -0.53, 0.1]}
-                  scale={[0.14, 0.14, 0.14]}
-                  color={COLORS.skin}
-                />
-                <Organic
-                  position={[0.85, -0.53, 0.1]}
-                  scale={[0.14, 0.14, 0.14]}
-                  color={COLORS.skin}
-                />
+          sphere(
+              'Large chibi head',
+              (0, -0.015, 3.20),
+              (0.91, 0.76, 0.91),
+              skin_light,
+              64,
+              48
+          )
 
-                {/* Neck */}
-                <Organic
-                  position={[0, 0.43, 0]}
-                  scale={[0.2, 0.22, 0.2]}
-                  color={COLORS.skin}
-                />
+          # Ears
+          for side in [-1, 1]:
+              sphere(
+                  'Ear',
+                  (side * 0.88, -0.005, 3.16),
+                  (0.16, 0.17, 0.23),
+                  skin
+              )
 
-                {/* Head */}
-                <Organic
-                  position={[0, 1.0, 0]}
-                  scale={[0.88, 0.88, 0.78]}
-                  color={COLORS.skin}
-                  deform={0.015}
-                />
+          # -----------------------------
+          # HAIR - TOP AND SIDE LOCKS
+          # -----------------------------
+          sphere(
+              'Main rounded hair volume',
+              (0, 0.025, 3.89),
+              (0.88, 0.75, 0.43),
+              hair
+          )
 
-                {/* Ears */}
-                <Organic
-                  position={[-0.84, 0.95, 0]}
-                  scale={[0.16, 0.22, 0.14]}
-                  color={COLORS.skin}
-                />
-                <Organic
-                  position={[0.84, 0.95, 0]}
-                  scale={[0.16, 0.22, 0.14]}
-                  color={COLORS.skin}
-                />
+          # Layered wavy hair clumps across forehead
+          for x, z, size in [
+              (-0.66, 3.63, 0.25),
+              (-0.42, 3.70, 0.26),
+              (-0.14, 3.65, 0.25),
+              (0.16, 3.69, 0.26),
+              (0.45, 3.66, 0.27),
+              (0.68, 3.62, 0.23)
+          ]:
+              sphere(
+                  'Soft fringe hair lock',
+                  (x, -0.57, z),
+                  (size, 0.23, size * 0.75),
+                  hair2 if x in [-0.42, 0.45] else hair
+              )
 
-                {/* Hair */}
-                <HairCap />
-                <HairLocks />
+          # Side hair, kept close to the head
+          for side in [-1, 1]:
+              sphere(
+                  'Side hair lock',
+                  (side * 0.78, -0.12, 3.31),
+                  (0.20, 0.30, 0.42),
+                  hair
+              )
 
-                {/* Face */}
-                <Face expression={expression} />
-              </group>
-            );
-          }
+              sphere(
+                  'Side hair curl',
+                  (side * 0.72, -0.29, 3.08),
+                  (0.16, 0.20, 0.25),
+                  hair2
+              )
 
-          function Scene() {
-            return (
-              <>
-                <color attach="background" args={['#f5e8df']} />
-                <ambientLight intensity={1.3} />
-                <directionalLight
-                  position={[4, 7, 6]}
-                  intensity={2.2}
-                  castShadow
-                />
-                <pointLight position={[-4, 2, 3]} intensity={0.8} />
-                <Character />
-                <mesh
-                  rotation={[-Math.PI / 2, 0, 0]}
-                  position={[0, -1.78, 0]}
-                  receiveShadow
-                >
-                  <planeGeometry args={[200, 200]} />
-                  <meshStandardMaterial color="#eadbd1" roughness={1} />
-                </mesh>
-              </>
-            );
-          }
+          # -----------------------------
+          # FACE
+          # Front of face points toward -Y
+          # -----------------------------
+          for side in [-1, 1]:
+              sphere(
+                  'Large expressive eye',
+                  (side * 0.32, -0.705, 3.24),
+                  (0.115, 0.075, 0.16),
+                  eye_mat
+              )
 
-          function Video() {
-            return (
-              <ThreeCanvas
-                width={720}
-                height={1280}
-                camera={{
-                  position: [0, 0, 7.8],
-                  fov: 35
-                }}
-              >
-                <Scene />
-              </ThreeCanvas>
-            );
-          }
+              sphere(
+                  'Eye highlight',
+                  (side * 0.32 - 0.035, -0.777, 3.30),
+                  (0.038, 0.025, 0.052),
+                  white,
+                  24,
+                  16
+              )
 
-          function RemotionRoot() {
-            return (
-              <Composition
-                id="Character"
-                component={Video}
-                durationInFrames={150}
-                fps={30}
-                width={720}
-                height={1280}
-              />
-            );
-          }
+              sphere(
+                  'Soft rosy cheek',
+                  (side * 0.55, -0.68, 2.99),
+                  (0.17, 0.055, 0.085),
+                  blush
+              )
 
-          registerRoot(RemotionRoot);
-          EOF
+          sphere(
+              'Small rounded nose',
+              (0, -0.785, 3.06),
+              (0.085, 0.07, 0.065),
+              nose_mat
+          )
 
-      - name: Install dependencies
-        working-directory: project
-        run: npm install
+          # Smile
+          tube(
+              'Small curved smile',
+              [
+                  (-0.15, -0.765, 2.88),
+                  (0, -0.80, 2.84),
+                  (0.15, -0.765, 2.88)
+              ],
+              0.025,
+              mouth_mat
+          )
 
-      - name: Render 3D character
-        working-directory: project
+          # Eyebrows
+          for side in [-1, 1]:
+              tube(
+                  'Soft eyebrow',
+                  [
+                      (side * 0.43, -0.70, 3.48),
+                      (side * 0.30, -0.735, 3.52),
+                      (side * 0.18, -0.70, 3.49)
+                  ],
+                  0.025,
+                  hair
+              )
+
+          # -----------------------------
+          # GROUND
+          # -----------------------------
+          ground_mat = material('Warm pastel studio floor', (0.78, 0.73, 0.70))
+
+          bpy.ops.mesh.primitive_plane_add(
+              size=200,
+              location=(0, 0, 0)
+          )
+          ground = bpy.context.object
+          ground.name = 'Studio floor'
+          ground.data.materials.append(ground_mat)
+
+          # -----------------------------
+          # CAMERA
+          # -----------------------------
+          bpy.ops.object.camera_add(location=(4.2, -9.5, 3.55))
+          camera = bpy.context.object
+          camera.name = 'Character camera'
+
+          target = Vector((0, 0, 2.05))
+          direction = target - camera.location
+          camera.rotation_euler = direction.to_track_quat('-Z', 'Y').to_euler()
+          camera.data.type = 'ORTHO'
+          camera.data.ortho_scale = 5.35
+          scene.camera = camera
+
+          camera.data.lens = 50
+
+          # -----------------------------
+          # LIGHTING
+          # -----------------------------
+          def area_light(name, location, power, size, color):
+              bpy.ops.object.light_add(type='AREA', location=location)
+              light = bpy.context.object
+              light.name = name
+              light.data.energy = power
+              light.data.shape = 'DISK'
+              light.data.size = size
+              light.data.color = color
+              direction = Vector((0, 0, 2.1)) - light.location
+              light.rotation_euler = direction.to_track_quat('-Z', 'Y').to_euler()
+
+          area_light(
+              'Large soft key light',
+              ( -4, -5, 7),
+              650,
+              5,
+              (1.0, 0.82, 0.70)
+          )
+
+          area_light(
+              'Soft fill light',
+              (4, -3, 4.5),
+              420,
+              4,
+              (0.72, 0.86, 1.0)
+          )
+
+          area_light(
+              'Hair rim light',
+              (0, 3, 6),
+              700,
+              3,
+              (1.0, 0.78, 0.62)
+          )
+
+          world = bpy.data.worlds.new('Pastel studio world') if not bpy.data.worlds else bpy.data.worlds[0]
+          scene.world = world
+          world.use_nodes = True
+          world.node_tree.nodes['Background'].inputs['Color'].default_value = (0.65, 0.55, 0.50, 1)
+          world.node_tree.nodes['Background'].inputs['Strength'].default_value = 0.45
+
+          # -----------------------------
+          # 360 DEGREE ANIMATION
+          # -----------------------------
+          root.rotation_mode = 'XYZ'
+          root.rotation_euler.z = 0
+          root.keyframe_insert(data_path='rotation_euler', frame=1)
+
+          root.rotation_euler.z = math.radians(360)
+          root.keyframe_insert(data_path='rotation_euler', frame=150)
+
+          # Linear rotation
+          if root.animation_data and root.animation_data.action:
+              for fc in root.animation_data.action.fcurves:
+                  for key in fc.keyframe_points:
+                      key.interpolation = 'LINEAR'
+
+          # Gentle body bob
+          root.location.z = 0
+          root.keyframe_insert(data_path='location', frame=1)
+          root.location.z = 0.035
+          root.keyframe_insert(data_path='location', frame=38)
+          root.location.z = 0
+          root.keyframe_insert(data_path='location', frame=75)
+          root.location.z = 0.035
+          root.keyframe_insert(data_path='location', frame=112)
+          root.location.z = 0
+          root.keyframe_insert(data_path='location', frame=150)
+
+          # -----------------------------
+          # RENDER SETTINGS
+          # -----------------------------
+          scene.camera.data.lens = 50
+          scene.render.filepath = '/github/workspace/output/chibi-5-seconds.mp4'
+          scene.frame_set(1)
+
+          # Keep render lightweight
+          if hasattr(scene, 'eevee'):
+              scene.eevee.taa_render_samples = 32
+
+          scene.render.threads_mode = 'FIXED'
+          scene.render.threads = 4
+
+          # Select camera as active
+          bpy.context.view_layer.objects.active = camera
+
+          print('CHIBI SCENE CREATED')
+          print('Blender version:', bpy.app.version_string)
+          print('Frames:', scene.frame_start, '-', scene.frame_end)
+          print('Resolution:', scene.render.resolution_x, 'x', scene.render.resolution_y)
+          PY
+
+      - name: Render 5-second animation
         run: |
-          mkdir -p out
-          npx remotion render src/index.jsx Character out/chibi-360-preview.mp4 \
-            --codec=h264 \
-            --crf=18 \
-            --concurrency=1 \
-            --gl=swangle
+          mkdir -p output
+          blender --background --python project/create_scene.py --render-anim
 
-      - name: Upload rendered video
+      - name: Verify video
+        run: |
+          ffprobe -v error \
+            -show_entries format=duration \
+            -show_entries stream=codec_name,width,height \
+            -of default=noprint_wrappers=1 \
+            output/chibi-5-seconds.mp4
+
+      - name: Upload MP4
         uses: actions/upload-artifact@v4
         with:
-          name: chibi-360-preview
-          path: project/out/chibi-360-preview.mp4
+          name: blender-chibi-5-seconds
+          path: output/chibi-5-seconds.mp4
           if-no-files-found: error
