@@ -1,8 +1,10 @@
 
-name: Blender Chibi 3D - 5 Seconds
+name: Blender Chibi 3D Video
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main, master]
 
 permissions:
   contents: read
@@ -10,7 +12,7 @@ permissions:
 jobs:
   render:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 360
 
     steps:
       - name: Checkout repository
@@ -20,696 +22,370 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y blender ffmpeg
+          blender --version
+          ffmpeg -version
+
+      - name: Create output folders
+        run: |
+          mkdir -p output/frames
+          mkdir -p project
 
       - name: Create Blender scene script
         run: |
-          mkdir -p project output
-
           cat > project/create_scene.py <<'PY'
           import bpy
           import math
           import os
           from mathutils import Vector
 
-          # ==========================================
-          # OUTPUT
-          # ==========================================
-
-          output_dir = os.path.abspath("output")
-          os.makedirs(output_dir, exist_ok=True)
-
-          output_file = os.path.join(
-              output_dir,
-              "chibi-5-seconds.mp4"
-          )
-
-          # ==========================================
-          # RESET SCENE
-          # ==========================================
-
+          # RESET
           bpy.ops.object.select_all(action='SELECT')
           bpy.ops.object.delete(use_global=False)
 
           scene = bpy.context.scene
-
-          # Blender 5.0.1 uses BLENDER_EEVEE
           scene.render.engine = 'BLENDER_EEVEE'
 
+          # VIDEO SETTINGS
           scene.render.resolution_x = 720
           scene.render.resolution_y = 1280
           scene.render.resolution_percentage = 100
-
           scene.render.fps = 30
           scene.frame_start = 1
           scene.frame_end = 150
 
-          scene.render.image_settings.file_format = 'FFMPEG'
-          scene.render.image_settings.color_mode = 'RGB'
-
-          scene.render.ffmpeg.format = 'MPEG4'
-          scene.render.ffmpeg.codec = 'H264'
-          scene.render.ffmpeg.constant_rate_factor = 'MEDIUM'
-          scene.render.ffmpeg.ffmpeg_preset = 'GOOD'
-
-          scene.render.filepath = output_file
-          scene.render.use_file_extension = True
-
+          scene.render.image_settings.file_format = 'PNG'
+          scene.render.filepath = os.path.abspath('output/frames/frame_')
           scene.render.film_transparent = False
-          scene.render.resolution_percentage = 100
 
-          scene.view_settings.view_transform = 'AgX'
+          # COLOR MANAGEMENT
+          scene.view_settings.view_transform = 'Standard'
+          scene.view_settings.look = 'Medium High Contrast'
           scene.view_settings.exposure = 0
           scene.view_settings.gamma = 1
 
-          # ==========================================
-          # MATERIALS
-          # ==========================================
+          # WORLD
+          world = bpy.data.worlds.new("Pastel World")
+          scene.world = world
+          world.use_nodes = True
+          world.node_tree.nodes["Background"].inputs[0].default_value = (
+              0.55, 0.55, 0.55, 1
+          )
+          world.node_tree.nodes["Background"].inputs[1].default_value = 0.8
 
-          def make_material(name, color, roughness=0.75):
+          # MATERIAL
+          def material(name, color, roughness=0.8):
               mat = bpy.data.materials.new(name)
               mat.diffuse_color = (*color, 1)
               mat.use_nodes = True
-
               bsdf = mat.node_tree.nodes.get("Principled BSDF")
               bsdf.inputs["Base Color"].default_value = (*color, 1)
               bsdf.inputs["Roughness"].default_value = roughness
-
               return mat
 
-          skin = make_material(
-              "Cream skin",
-              (0.88, 0.70, 0.56)
-          )
+          skin = material("Warm Cream Skin", (0.95, 0.72, 0.56))
+          hair = material("Dark Brown Hair", (0.075, 0.035, 0.025))
+          jacket = material("Teal Jacket", (0.025, 0.35, 0.34))
+          shirt = material("Cream Shirt", (0.95, 0.88, 0.72))
+          pants = material("Dark Blue Pants", (0.035, 0.075, 0.18))
+          shoes = material("Pastel Pink Shoes", (0.95, 0.48, 0.58))
+          black = material("Black Eyes", (0.012, 0.009, 0.008), 0.25)
+          white = material("Eye Highlights", (1, 1, 1), 0.2)
+          blush = material("Rosy Cheeks", (0.95, 0.32, 0.35))
+          floor_mat = material("Pastel Background", (0.72, 0.55, 0.58))
 
-          skin_light = make_material(
-              "Face skin",
-              (0.96, 0.80, 0.67)
-          )
+          # HELPERS
+          def uv(name, loc, scale, mat, segments=32, rings=24):
+              bpy.ops.mesh.primitive_uv_sphere_add(
+                  segments=segments,
+                  ring_count=rings,
+                  location=loc
+              )
+              obj = bpy.context.object
+              obj.name = name
+              obj.scale = scale
+              bpy.ops.object.shade_smooth()
+              obj.data.materials.append(mat)
+              return obj
 
-          hair = make_material(
-              "Dark chocolate hair",
-              (0.065, 0.027, 0.021)
-          )
+          def rounded_cube(name, loc, scale, mat, bevel=0.15):
+              bpy.ops.mesh.primitive_cube_add(size=1, location=loc)
+              obj = bpy.context.object
+              obj.name = name
+              obj.dimensions = scale
+              bpy.ops.object.transform_apply(
+                  location=False, rotation=False, scale=True
+              )
+              obj.data.materials.append(mat)
 
-          hair_brown = make_material(
-              "Warm brown hair",
-              (0.13, 0.065, 0.045)
-          )
+              mod = obj.modifiers.new("Soft Rounded Edges", "BEVEL")
+              mod.width = bevel
+              mod.segments = 5
 
-          teal = make_material(
-              "Turquoise jacket",
-              (0.015, 0.53, 0.50)
-          )
+              obj.modifiers.new("Weighted Normals", "WEIGHTED_NORMAL")
+              return obj
 
-          teal_dark = make_material(
-              "Dark turquoise details",
-              (0.015, 0.28, 0.27)
-          )
-
-          shirt = make_material(
-              "Cream shirt",
-              (0.96, 0.89, 0.76)
-          )
-
-          pants = make_material(
-              "Dark blue pants",
-              (0.035, 0.075, 0.19)
-          )
-
-          pink = make_material(
-              "Pastel pink shoes",
-              (0.88, 0.61, 0.68)
-          )
-
-          sole = make_material(
-              "Cream shoe soles",
-              (0.97, 0.91, 0.82)
-          )
-
-          eyes = make_material(
-              "Black eyes",
-              (0.008, 0.006, 0.009),
-              0.25
-          )
-
-          eye_white = make_material(
-              "Eye highlights",
-              (1.0, 0.98, 0.91),
-              0.2
-          )
-
-          blush = make_material(
-              "Pink cheeks",
-              (0.91, 0.43, 0.47)
-          )
-
-          mouth_mat = make_material(
-              "Mouth",
-              (0.22, 0.055, 0.065)
-          )
-
-          nose_mat = make_material(
-              "Nose",
-              (0.76, 0.48, 0.37)
-          )
-
-          floor_mat = make_material(
-              "Pastel studio floor",
-              (0.78, 0.73, 0.70)
-          )
-
-          # ==========================================
           # CHARACTER ROOT
-          # ==========================================
-
-          root = bpy.data.objects.new(
-              "CHARACTER_ROOT",
-              None
-          )
-
-          bpy.context.collection.objects.link(root)
+          bpy.ops.object.empty_add(location=(0, 0, 0))
+          root = bpy.context.object
+          root.name = "CHARACTER_ROOT"
 
           def attach(obj):
               obj.parent = root
               return obj
 
-          # ==========================================
-          # MODEL HELPERS
-          # ==========================================
+          # HEAD
+          attach(uv("Large Round Head", (0, 0, 3.35), (0.93, 0.78, 0.91), skin))
 
-          def smooth(obj):
-              if obj.type == 'MESH':
-                  for face in obj.data.polygons:
-                      face.use_smooth = True
-              return obj
+          # HAIR CAP
+          attach(uv("Hair Cap", (0, 0.02, 3.91), (0.94, 0.80, 0.49), hair))
 
-          def sphere(name, location, scale, mat):
-              bpy.ops.mesh.primitive_uv_sphere_add(
-                  segments=48,
-                  ring_count=32,
-                  location=location
-              )
-
-              obj = bpy.context.object
-              obj.name = name
-              obj.scale = scale
-              obj.data.materials.append(mat)
-
-              smooth(obj)
-              return attach(obj)
-
-          def rounded_box(name, location, dimensions, mat, bevel=0.12):
-              bpy.ops.mesh.primitive_cube_add(
-                  size=1,
-                  location=location
-              )
-
-              obj = bpy.context.object
-              obj.name = name
-              obj.dimensions = dimensions
-
-              bpy.ops.object.transform_apply(
-                  location=False,
-                  rotation=False,
-                  scale=True
-              )
-
-              obj.data.materials.append(mat)
-
-              modifier = obj.modifiers.new(
-                  "Soft rounded edges",
-                  "BEVEL"
-              )
-
-              modifier.width = bevel
-              modifier.segments = 5
-
-              obj.modifiers.new(
-                  "Weighted normals",
-                  "WEIGHTED_NORMAL"
-              )
-
-              return attach(obj)
-
-          def tube(name, points, radius, mat):
-              curve = bpy.data.curves.new(
-                  name,
-                  'CURVE'
-              )
-
-              curve.dimensions = '3D'
-              curve.resolution_u = 20
-              curve.bevel_depth = radius
-              curve.bevel_resolution = 5
-
-              spline = curve.splines.new('BEZIER')
-              spline.bezier_points.add(len(points) - 1)
-
-              for point, coordinate in zip(
-                  spline.bezier_points,
-                  points
-              ):
-                  point.co = coordinate
-                  point.handle_left_type = 'AUTO'
-                  point.handle_right_type = 'AUTO'
-
-              obj = bpy.data.objects.new(name, curve)
-              bpy.context.collection.objects.link(obj)
-              obj.data.materials.append(mat)
-
-              return attach(obj)
-
-          # ==========================================
-          # SHOES
-          # ==========================================
-
-          for side in [-1, 1]:
-              x = side * 0.29
-
-              rounded_box(
-                  "Pink chibi sneaker",
-                  (x, -0.08, 0.23),
-                  (0.48, 0.68, 0.34),
-                  pink,
-                  0.15
-              )
-
-              rounded_box(
-                  "Cream sneaker sole",
-                  (x, -0.08, 0.075),
-                  (0.49, 0.70, 0.12),
-                  sole,
-                  0.05
-              )
-
-          # ==========================================
-          # LEGS
-          # ==========================================
-
-          for side in [-1, 1]:
-              x = side * 0.27
-
-              sphere(
-                  "Rounded blue trouser leg",
-                  (x, 0, 0.91),
-                  (0.21, 0.25, 0.67),
-                  pants
-              )
-
-          # ==========================================
-          # BODY
-          # ==========================================
-
-          rounded_box(
-              "Rounded turquoise jacket",
-              (0, 0, 1.83),
-              (1.24, 0.64, 1.12),
-              teal,
-              0.23
-          )
-
-          rounded_box(
-              "Cream shirt front",
-              (0, -0.33, 1.83),
-              (0.46, 0.045, 0.90),
-              shirt,
-              0.08
-          )
-
-          # Jacket collar
-
-          tube(
-              "Left jacket collar",
-              [
-                  (-0.24, -0.36, 2.29),
-                  (-0.12, -0.40, 2.09),
-                  (0, -0.40, 2.21)
-              ],
-              0.05,
-              teal_dark
-          )
-
-          tube(
-              "Right jacket collar",
-              [
-                  (0.24, -0.36, 2.29),
-                  (0.12, -0.40, 2.09),
-                  (0, -0.40, 2.21)
-              ],
-              0.05,
-              teal_dark
-          )
-
-          # ==========================================
-          # ARMS AND HANDS
-          # ==========================================
-
-          for side in [-1, 1]:
-              x = side * 0.67
-
-              sphere(
-                  "Rounded jacket sleeve",
-                  (x, 0, 1.91),
-                  (0.23, 0.28, 0.48),
-                  teal
-              )
-
-              sphere(
-                  "Cream hand",
-                  (side * 0.73, -0.02, 1.36),
-                  (0.18, 0.19, 0.18),
-                  skin_light
-              )
-
-          # ==========================================
-          # NECK AND HEAD
-          # ==========================================
-
-          sphere(
-              "Neck",
-              (0, 0, 2.40),
-              (0.24, 0.23, 0.24),
-              skin
-          )
-
-          sphere(
-              "Large chibi head",
-              (0, -0.015, 3.20),
-              (0.91, 0.76, 0.91),
-              skin_light
-          )
-
-          # Ears
-
-          for side in [-1, 1]:
-              sphere(
-                  "Ear",
-                  (side * 0.87, -0.01, 3.16),
-                  (0.16, 0.17, 0.22),
-                  skin
-              )
-
-          # ==========================================
-          # HAIR
-          # ==========================================
-
-          # Main hair volume on top of head
-
-          sphere(
-              "Main dark hair volume",
-              (0, 0.07, 3.88),
-              (0.87, 0.72, 0.43),
-              hair
-          )
-
-          # Wavy fringe locks
-
-          fringe = [
-              (-0.66, 3.63, 0.23),
-              (-0.43, 3.70, 0.25),
-              (-0.15, 3.65, 0.25),
-              (0.15, 3.69, 0.25),
-              (0.43, 3.66, 0.25),
-              (0.66, 3.62, 0.22)
-          ]
-
-          for index, (x, z, size) in enumerate(fringe):
-              mat = hair_brown if index in [1, 4] else hair
-
-              sphere(
-                  "Layered wavy fringe",
-                  (x, -0.57, z),
-                  (size, 0.23, size * 0.72),
-                  mat
-              )
-
-          # Side hair locks
-
-          for side in [-1, 1]:
-              sphere(
-                  "Side hair upper",
-                  (side * 0.78, -0.08, 3.34),
-                  (0.19, 0.28, 0.37),
+          # HAIR LOCKS
+          for x, z, size in [
+              (-0.65, 3.86, 0.28),
+              (-0.35, 4.03, 0.30),
+              (0.00, 4.08, 0.32),
+              (0.34, 4.02, 0.30),
+              (0.66, 3.86, 0.27),
+              (-0.75, 3.55, 0.23),
+              (0.75, 3.55, 0.23)
+          ]:
+              attach(uv(
+                  "Curly Hair Lock",
+                  (x, -0.12, z),
+                  (size, 0.30, size),
                   hair
-              )
+              ))
 
-              sphere(
-                  "Side hair lower",
-                  (side * 0.73, -0.20, 3.10),
-                  (0.15, 0.19, 0.23),
-                  hair_brown
-              )
+          # FACE - eyes on front (-Y)
+          for x in [-0.34, 0.34]:
+              attach(uv(
+                  "Eye",
+                  (x, -0.716, 3.43),
+                  (0.105, 0.065, 0.145),
+                  black
+              ))
+              attach(uv(
+                  "Eye Shine",
+                  (x - 0.025, -0.773, 3.49),
+                  (0.032, 0.018, 0.042),
+                  white,
+                  20, 16
+              ))
 
-          # ==========================================
-          # FACE
-          # ==========================================
-
-          for side in [-1, 1]:
-              sphere(
-                  "Expressive black eye",
-                  (side * 0.32, -0.705, 3.24),
-                  (0.115, 0.075, 0.16),
-                  eyes
-              )
-
-              sphere(
-                  "Eye shine",
-                  (side * 0.32 - 0.035, -0.777, 3.30),
-                  (0.035, 0.025, 0.048),
-                  eye_white
-              )
-
-              sphere(
-                  "Rosy cheek",
-                  (side * 0.55, -0.68, 2.99),
-                  (0.16, 0.055, 0.08),
+          # CHEEKS
+          for x in [-0.57, 0.57]:
+              attach(uv(
+                  "Rosy Cheek",
+                  (x, -0.685, 3.16),
+                  (0.16, 0.035, 0.075),
                   blush
-              )
+              ))
 
-          sphere(
-              "Small rounded nose",
-              (0, -0.785, 3.06),
-              (0.08, 0.07, 0.06),
-              nose_mat
+          # NOSE
+          attach(uv(
+              "Small Nose",
+              (0, -0.79, 3.27),
+              (0.07, 0.045, 0.055),
+              skin
+          ))
+
+          # BODY
+          attach(rounded_cube(
+              "Cream Shirt",
+              (0, 0, 2.10),
+              (0.83, 0.48, 0.95),
+              shirt,
+              0.22
+          ))
+
+          attach(rounded_cube(
+              "Teal Jacket",
+              (0, -0.015, 2.13),
+              (1.12, 0.52, 0.91),
+              jacket,
+              0.23
+          ))
+
+          # JACKET FRONT PANEL
+          attach(rounded_cube(
+              "Jacket Left Panel",
+              (-0.20, -0.285, 2.12),
+              (0.46, 0.06, 0.88),
+              jacket,
+              0.08
+          ))
+
+          attach(rounded_cube(
+              "Jacket Right Panel",
+              (0.20, -0.285, 2.12),
+              (0.46, 0.06, 0.88),
+              jacket,
+              0.08
+          ))
+
+          # ARMS
+          for x in [-0.70, 0.70]:
+              arm = attach(uv(
+                  "Sleeve",
+                  (x, 0, 2.18),
+                  (0.22, 0.25, 0.58),
+                  jacket
+              ))
+              arm.rotation_euler[1] = -x * 0.35
+
+              attach(uv(
+                  "Hand",
+                  (x * 1.12, -0.02, 1.68),
+                  (0.18, 0.17, 0.19),
+                  skin
+              ))
+
+          # LEGS
+          for x in [-0.28, 0.28]:
+              attach(rounded_cube(
+                  "Blue Trousers",
+                  (x, 0, 1.22),
+                  (0.38, 0.42, 0.83),
+                  pants,
+                  0.14
+              ))
+
+              attach(uv(
+                  "Pink Sneaker",
+                  (x, -0.16, 0.78),
+                  (0.29, 0.47, 0.20),
+                  shoes
+              ))
+
+          # GROUND
+          rounded_cube(
+              "Ground",
+              (0, 0, 0.42),
+              (200, 200, 0.2),
+              floor_mat,
+              0.05
           )
 
-          tube(
-              "Small curved smile",
-              [
-                  (-0.15, -0.765, 2.88),
-                  (0, -0.80, 2.84),
-                  (0.15, -0.765, 2.88)
-              ],
-              0.025,
-              mouth_mat
-          )
-
-          # Eyebrows
-
-          for side in [-1, 1]:
-              tube(
-                  "Soft eyebrow",
-                  [
-                      (side * 0.43, -0.70, 3.48),
-                      (side * 0.30, -0.735, 3.52),
-                      (side * 0.18, -0.70, 3.49)
-                  ],
-                  0.022,
-                  hair
-              )
-
-          # ==========================================
-          # FLOOR
-          # ==========================================
-
-          bpy.ops.mesh.primitive_plane_add(
-              size=200,
-              location=(0, 0, 0)
-          )
-
-          ground = bpy.context.object
-          ground.name = "Studio floor"
-          ground.data.materials.append(floor_mat)
-
-          # ==========================================
           # CAMERA
-          # ==========================================
-
-          bpy.ops.object.camera_add(
-              location=(3.8, -10.5, 3.65)
-          )
-
+          bpy.ops.object.camera_add(location=(5.8, -11, 4.2))
           camera = bpy.context.object
-          camera.name = "Character camera"
-
-          target = Vector((0, 0, 2.05))
+          camera.name = "Main Camera"
+          target = Vector((0, 0, 2.35))
           direction = target - camera.location
-
-          camera.rotation_euler = (
-              direction.to_track_quat('-Z', 'Y').to_euler()
-          )
-
+          camera.rotation_euler = direction.to_track_quat('-Z', 'Y').to_euler()
           camera.data.type = 'ORTHO'
-          camera.data.ortho_scale = 5.35
+          camera.data.ortho_scale = 5.9
           scene.camera = camera
 
-          # ==========================================
-          # LIGHTING
-          # ==========================================
-
-          def area_light(name, location, power, size, color):
-              bpy.ops.object.light_add(
-                  type='AREA',
-                  location=location
-              )
-
+          # LIGHTS
+          def area_light(name, loc, power, size, color):
+              bpy.ops.object.light_add(type='AREA', location=loc)
               light = bpy.context.object
               light.name = name
               light.data.energy = power
               light.data.shape = 'DISK'
               light.data.size = size
               light.data.color = color
-
-              direction = Vector((0, 0, 2.1)) - light.location
-
               light.rotation_euler = (
-                  direction.to_track_quat('-Z', 'Y').to_euler()
-              )
+                  Vector((0, 0, 2.3)) - light.location
+              ).to_track_quat('-Z', 'Y').to_euler()
 
           area_light(
-              "Soft key light",
-              (-4, -5, 7),
-              650,
+              "Large Softbox",
+              (0, -6, 8),
+              850,
+              6,
+              (1.0, 0.82, 0.72)
+          )
+          area_light(
+              "Fill Light",
+              (5, -2, 5),
+              500,
               5,
-              (1.0, 0.83, 0.72)
+              (0.72, 0.85, 1.0)
           )
-
           area_light(
-              "Soft fill light",
-              (4, -3, 4.5),
-              420,
+              "Rim Light",
+              (-4, 3, 6),
+              900,
               4,
-              (0.75, 0.86, 1.0)
+              (1.0, 0.65, 0.72)
           )
 
-          area_light(
-              "Hair rim light",
-              (0, 3, 6),
-              700,
-              3,
-              (1.0, 0.78, 0.64)
-          )
-
-          # ==========================================
-          # WORLD
-          # ==========================================
-
-          world = bpy.data.worlds.new("Pastel studio world")
-          scene.world = world
-          world.use_nodes = True
-
-          background = world.node_tree.nodes.get("Background")
-          background.inputs["Color"].default_value = (
-              0.72, 0.62, 0.57, 1
-          )
-          background.inputs["Strength"].default_value = 0.45
-
-          # ==========================================
           # ANIMATION
-          # ==========================================
+          for frame in range(1, 151):
+              scene.frame_set(frame)
+              t = (frame - 1) / 30.0
 
-          root.rotation_mode = 'XYZ'
+              root.location.z = 0.04 * math.sin(t * 2 * math.pi)
+              root.rotation_euler.z = 0.10 * math.sin(t * 1.2)
 
-          root.rotation_euler.z = 0
-          root.keyframe_insert(
-              data_path="rotation_euler",
-              frame=1
-          )
-
-          root.rotation_euler.z = math.radians(360)
-          root.keyframe_insert(
-              data_path="rotation_euler",
-              frame=150
-          )
-
-          # Linear rotation
-
-          if root.animation_data and root.animation_data.action:
-              for fcurve in root.animation_data.action.fcurves:
-                  for key in fcurve.keyframe_points:
-                      key.interpolation = 'LINEAR'
-
-          # Gentle floating motion
-
-          bob_values = [
-              (1, 0.0),
-              (38, 0.035),
-              (75, 0.0),
-              (112, 0.035),
-              (150, 0.0)
-          ]
-
-          for frame, z in bob_values:
-              root.location.z = z
               root.keyframe_insert(
                   data_path="location",
                   frame=frame
               )
+              root.keyframe_insert(
+                  data_path="rotation_euler",
+                  frame=frame
+              )
 
-          # ==========================================
-          # FINAL SETTINGS AND VALIDATION
-          # ==========================================
+          # SMOOTH ANIMATION
+          if root.animation_data and root.animation_data.action:
+              for fc in root.animation_data.action.fcurves:
+                  for key in fc.keyframe_points:
+                      key.interpolation = 'BEZIER'
 
+          # RENDER
           scene.frame_set(1)
+          os.makedirs('output/frames', exist_ok=True)
 
-          if scene.camera is None:
-              raise RuntimeError("Camera was not created")
-
-          if scene.render.engine != 'BLENDER_EEVEE':
-              raise RuntimeError("Eevee engine is not active")
-
-          if not os.path.isdir(output_dir):
-              raise RuntimeError("Output directory does not exist")
-
-          print("--------------------------------")
-          print("CHIBI SCENE CREATED")
-          print("Blender:", bpy.app.version_string)
-          print("Engine:", scene.render.engine)
-          print("Camera:", scene.camera.name)
-          print("Frames:", scene.frame_end)
-          print("Resolution: 720 x 1280")
-          print("Output:", output_file)
-          print("--------------------------------")
-
-          # ==========================================
-          # START RENDER
-          # ==========================================
+          print("STARTING BLENDER RENDER")
+          print("Frames:", scene.frame_start, "-", scene.frame_end)
+          print("Output:", scene.render.filepath)
 
           bpy.ops.render.render(animation=True)
 
-          print("--------------------------------")
-          print("RENDER FINISHED")
-          print("Video:", output_file)
-          print("--------------------------------")
+          print("BLENDER RENDER FINISHED")
           PY
 
       - name: Render animation with Blender
         run: |
           blender --background --python project/create_scene.py
 
+      - name: Verify rendered frames
+        run: |
+          echo "Checking rendered frames..."
+          COUNT=$(find output/frames -type f -name '*.png' | wc -l)
+          echo "Frames found: $COUNT"
+          if [ "$COUNT" -lt 150 ]; then
+            echo "ERROR: Render did not produce all 150 frames."
+            find output -maxdepth 3 -type f -print
+            exit 1
+          fi
+
+      - name: Encode MP4 with FFmpeg
+        run: |
+          ffmpeg -y \
+            -framerate 30 \
+            -i output/frames/frame_%04d.png \
+            -c:v libx264 \
+            -preset veryfast \
+            -crf 20 \
+            -pix_fmt yuv420p \
+            -movflags +faststart \
+            output/chibi-5-seconds.mp4
+
       - name: Verify MP4
         run: |
-          test -f output/chibi-5-seconds.mp4
-
+          test -s output/chibi-5-seconds.mp4
           ffprobe -v error \
             -show_entries format=duration \
-            -show_entries stream=codec_name,width,height \
-            -of default=noprint_wrappers=1 \
+            -of default=noprint_wrappers=1:nokey=1 \
             output/chibi-5-seconds.mp4
 
       - name: Upload rendered video
         uses: actions/upload-artifact@v4
         with:
-          name: blender-chibi-5-seconds
+          name: chibi-3d-video
           path: output/chibi-5-seconds.mp4
           if-no-files-found: error
