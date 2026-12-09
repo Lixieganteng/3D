@@ -10,112 +10,101 @@ permissions:
 jobs:
   render:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
 
     steps:
-      - name: Checkout
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Node
+      - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 20
-          cache: npm
-          cache-dependency-path: project/package-lock.json
 
-      - name: Create project
+      - name: Create project package
         run: |
           mkdir -p project/src
-
           cat > project/package.json <<'EOF'
           {
             "name": "threejs-chibi-studio",
             "version": "1.0.0",
             "private": true,
+            "type": "module",
+            "scripts": {
+              "render": "remotion render src/index.jsx Character out/chibi-360-preview.mp4"
+            },
             "dependencies": {
+              "@react-three/drei": "9.122.0",
+              "@react-three/fiber": "8.18.0",
               "@remotion/cli": "4.0.545",
               "@remotion/three": "4.0.545",
-              "@react-three/fiber": "8.18.0",
-              "@react-three/drei": "9.122.0",
-              "remotion": "4.0.545",
-              "three": "0.170.0",
               "react": "18.3.1",
-              "react-dom": "18.3.1"
+              "react-dom": "18.3.1",
+              "remotion": "4.0.545",
+              "three": "0.170.0"
             }
           }
           EOF
 
+      - name: Create 3D character scene
+        run: |
           cat > project/src/index.jsx <<'EOF'
           import React, {useMemo} from 'react';
           import {
             Composition,
             registerRoot,
-            useCurrentFrame
+            useCurrentFrame,
+            useVideoConfig
           } from 'remotion';
           import {ThreeCanvas} from '@remotion/three';
-          import {RoundedBox, Environment} from '@react-three/drei';
+          import {RoundedBox} from '@react-three/drei';
           import * as THREE from 'three';
 
-          const MAT = {
-            skin: '#f1d7c5',
-            skinShadow: '#dcae9a',
-            hair: '#2b1712',
-            hairLight: '#493027',
-            jacket: '#087f83',
-            jacketDark: '#075d64',
-            shirt: '#f5eee0',
-            pants: '#183b70',
-            shoePink: '#e9a8b8',
-            shoeYellow: '#f2d77f',
-            sole: '#fff9ec',
-            eye: '#171313',
-            blush: '#e9959e'
+          const COLORS = {
+            skin: '#f5d2b5',
+            skinDark: '#dca98e',
+            hair: '#38251f',
+            hairLight: '#52372d',
+            jacket: '#20a6a0',
+            jacketDark: '#147b79',
+            shirt: '#fff0d5',
+            pants: '#263c68',
+            shoes: '#f3c6d0',
+            sole: '#fff2dc',
+            eyes: '#171313',
+            blush: '#ed9b9d'
           };
 
-          function organicGeometry(rx, ry, rz, detail = 48, deform = 0) {
-            const geo = new THREE.SphereGeometry(1, detail, detail);
-            const p = geo.attributes.position;
+          function Organic({position, scale, color, deform = 0}) {
+            const geometry = useMemo(() => {
+              const geo = new THREE.SphereGeometry(1, 48, 40);
+              const p = geo.attributes.position;
 
-            for (let i = 0; i < p.count; i++) {
-              const x = p.getX(i);
-              const y = p.getY(i);
-              const z = p.getZ(i);
+              for (let i = 0; i < p.count; i++) {
+                const x = p.getX(i);
+                const y = p.getY(i);
+                const z = p.getZ(i);
+                const wave = Math.sin(x * 5) * Math.cos(y * 4) * deform;
+                p.setXYZ(i, x * (1 + wave), y * (1 + wave), z * (1 + wave));
+              }
 
-              const cheek = Math.exp(-Math.pow((y + 0.25) * 4, 2));
-              const width = 1 + deform * cheek * Math.abs(x);
-
-              p.setXYZ(
-                i,
-                x * rx * width,
-                y * ry * (1 - 0.06 * Math.max(0, -y)),
-                z * rz
-              );
-            }
-
-            geo.computeVertexNormals();
-            return geo;
-          }
-
-          function Organic({position, scale, color, deform = 0, roughness = 0.78}) {
-            const geometry = useMemo(
-              () => organicGeometry(1, 1, 1, 64, deform),
-              [deform]
-            );
+              geo.computeVertexNormals();
+              return geo;
+            }, [deform]);
 
             return (
-              <mesh position={position} scale={scale} geometry={geometry} castShadow receiveShadow>
-                <meshStandardMaterial color={color} roughness={roughness} />
+              <mesh position={position} scale={scale} geometry={geometry} castShadow>
+                <meshStandardMaterial color={color} roughness={0.82} />
               </mesh>
             );
           }
 
-          function Tube({points, radius, color, tubularSegments = 32}) {
+          function Tube({points, radius, color}) {
             const geometry = useMemo(() => {
               const curve = new THREE.CatmullRomCurve3(
                 points.map((p) => new THREE.Vector3(...p))
               );
-              return new THREE.TubeGeometry(curve, tubularSegments, radius, 10, false);
-            }, [points, radius, tubularSegments]);
+              return new THREE.TubeGeometry(curve, 32, radius, 10, false);
+            }, [points, radius]);
 
             return (
               <mesh geometry={geometry} castShadow>
@@ -126,26 +115,25 @@ jobs:
 
           function HairCap() {
             const geometry = useMemo(() => {
-              const positions = [];
+              const vertices = [];
               const indices = [];
-              const rings = 28;
-              const segments = 96;
+              const rings = 24;
+              const segments = 64;
 
               for (let r = 0; r <= rings; r++) {
-                const t = r / rings;
+                const v = r / rings;
+                const theta = v * Math.PI * 0.5;
 
                 for (let s = 0; s <= segments; s++) {
-                  const phi = (s / segments) * Math.PI * 2;
-                  const edge = 1.56 + 0.10 * Math.sin(phi * 5) + 0.045 * Math.sin(phi * 9);
-                  const theta = t * edge;
+                  const u = (s / segments) * Math.PI * 2;
+                  const wave = Math.sin(u * 7) * 0.045;
+                  const edge = 1.0 + wave;
 
-                  const wave = 1 + 0.018 * Math.sin(phi * 7 + theta * 5);
+                  const x = Math.sin(theta) * Math.cos(u) * 0.88 * edge;
+                  const z = Math.sin(theta) * Math.sin(u) * 0.78 * edge;
+                  const y = 0.42 + Math.cos(theta) * 0.58;
 
-                  const x = Math.sin(theta) * Math.cos(phi) * 1.045 * wave;
-                  const y = Math.cos(theta) * 1.10;
-                  const z = Math.sin(theta) * Math.sin(phi) * 0.86 * wave;
-
-                  positions.push(x, y + 0.30, z + 0.10);
+                  vertices.push(x, y, z);
                 }
               }
 
@@ -157,92 +145,161 @@ jobs:
                 }
               }
 
-              const g = new THREE.BufferGeometry();
-              g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-              g.setIndex(indices);
-              g.computeVertexNormals();
-              return g;
+              const geo = new THREE.BufferGeometry();
+              geo.setAttribute(
+                'position',
+                new THREE.Float32BufferAttribute(vertices, 3)
+              );
+              geo.setIndex(indices);
+              geo.computeVertexNormals();
+              return geo;
             }, []);
 
             return (
-              <mesh geometry={geometry} castShadow>
-                <meshStandardMaterial color={MAT.hair} roughness={0.9} side={THREE.DoubleSide} />
+              <mesh
+                geometry={geometry}
+                position={[0, 0.03, 0]}
+                castShadow
+              >
+                <meshStandardMaterial
+                  color={COLORS.hair}
+                  roughness={0.92}
+                  side={THREE.DoubleSide}
+                />
               </mesh>
             );
           }
 
           function HairLocks() {
-            const locks = [
-              [[-0.88, 0.92, 0.35], [-0.91, 1.16, 0.45], [-0.68, 1.35, 0.59], [-0.42, 1.29, 0.70]],
-              [[-0.55, 1.20, 0.68], [-0.40, 1.48, 0.70], [-0.12, 1.49, 0.73], [0.05, 1.30, 0.78]],
-              [[-0.12, 1.30, 0.78], [0.06, 1.49, 0.73], [0.38, 1.45, 0.68], [0.52, 1.20, 0.70]],
-              [[0.45, 1.23, 0.69], [0.70, 1.40, 0.59], [0.93, 1.16, 0.43], [0.84, 0.91, 0.39]],
-              [[-0.94, 0.62, 0.38], [-1.02, 0.36, 0.35], [-0.93, 0.10, 0.35]],
-              [[0.94, 0.62, 0.38], [1.02, 0.36, 0.35], [0.93, 0.10, 0.35]]
-            ];
-
             return (
               <>
-                {locks.map((points, i) => (
-                  <Tube key={i} points={points} radius={0.105} color={i % 2 ? MAT.hairLight : MAT.hair} />
-                ))}
+                <Tube
+                  points={[
+                    [-0.68, 0.28, 0.1],
+                    [-0.58, 0.67, 0.25],
+                    [-0.25, 0.91, 0.32],
+                    [0.1, 0.91, 0.32],
+                    [0.42, 0.73, 0.25]
+                  ]}
+                  radius={0.16}
+                  color={COLORS.hairLight}
+                />
+                <Tube
+                  points={[
+                    [-0.52, 0.55, 0.3],
+                    [-0.35, 0.83, 0.43],
+                    [0.02, 1.0, 0.39],
+                    [0.35, 0.84, 0.32]
+                  ]}
+                  radius={0.13}
+                  color={COLORS.hair}
+                />
+                <Tube
+                  points={[
+                    [-0.77, 0.1, 0.02],
+                    [-0.86, -0.18, 0.06],
+                    [-0.77, -0.43, 0.08]
+                  ]}
+                  radius={0.15}
+                  color={COLORS.hair}
+                />
+                <Tube
+                  points={[
+                    [0.72, 0.17, 0.02],
+                    [0.82, -0.12, 0.05],
+                    [0.72, -0.39, 0.08]
+                  ]}
+                  radius={0.14}
+                  color={COLORS.hairLight}
+                />
               </>
             );
           }
 
           function Face({expression}) {
-            const surprised = expression === 'surprised';
-            const happy = expression === 'happy';
-            const sad = expression === 'sad' || expression === 'crying';
-            const angry = expression === 'angry';
+            const mouthPoints = {
+              happy: [[-0.13, -0.27, 0.77], [0, -0.35, 0.81], [0.13, -0.27, 0.77]],
+              sad: [[-0.12, -0.36, 0.77], [0, -0.29, 0.8], [0.12, -0.36, 0.77]],
+              angry: [[-0.12, -0.32, 0.78], [0, -0.34, 0.8], [0.12, -0.32, 0.78]],
+              surprised: [[-0.06, -0.31, 0.78], [0, -0.4, 0.8], [0.06, -0.31, 0.78]],
+              crying: [[-0.12, -0.35, 0.78], [0, -0.38, 0.8], [0.12, -0.35, 0.78]],
+              neutral: [[-0.1, -0.34, 0.78], [0, -0.35, 0.8], [0.1, -0.34, 0.78]]
+            };
+
+            const mouth = mouthPoints[expression] || mouthPoints.neutral;
+            const eyeY = expression === 'surprised' ? 0.04 : 0.0;
+            const eyeScale = expression === 'surprised' ? [0.105, 0.15, 0.055] : [0.09, 0.12, 0.055];
 
             return (
               <group>
-                <Organic position={[-0.40, 0.30, 0.84]} scale={[0.13, 0.23, 0.065]} color={MAT.eye} />
-                <Organic position={[0.40, 0.30, 0.84]} scale={[0.13, 0.23, 0.065]} color={MAT.eye} />
+                <Organic
+                  position={[-0.28, eyeY, 0.72]}
+                  scale={eyeScale}
+                  color={COLORS.eyes}
+                />
+                <Organic
+                  position={[0.28, eyeY, 0.72]}
+                  scale={eyeScale}
+                  color={COLORS.eyes}
+                />
 
-                <Organic position={[-0.435, 0.40, 0.895]} scale={[0.038, 0.055, 0.018]} color="#ffffff" />
-                <Organic position={[0.365, 0.40, 0.895]} scale={[0.038, 0.055, 0.018]} color="#ffffff" />
+                <Organic
+                  position={[-0.31, 0.055, 0.77]}
+                  scale={[0.027, 0.035, 0.018]}
+                  color="#ffffff"
+                />
+                <Organic
+                  position={[0.25, 0.055, 0.77]}
+                  scale={[0.027, 0.035, 0.018]}
+                  color="#ffffff"
+                />
 
-                <Organic position={[-0.68, -0.12, 0.72]} scale={[0.22, 0.105, 0.045]} color={MAT.blush} />
-                <Organic position={[0.68, -0.12, 0.72]} scale={[0.22, 0.105, 0.045]} color={MAT.blush} />
+                <Organic
+                  position={[-0.48, -0.2, 0.66]}
+                  scale={[0.13, 0.065, 0.025]}
+                  color={COLORS.blush}
+                />
+                <Organic
+                  position={[0.48, -0.2, 0.66]}
+                  scale={[0.13, 0.065, 0.025]}
+                  color={COLORS.blush}
+                />
 
-                <Organic position={[0, -0.02, 0.91]} scale={[0.07, 0.05, 0.035]} color={MAT.skinShadow} />
+                <Organic
+                  position={[0, -0.13, 0.79]}
+                  scale={[0.055, 0.045, 0.045]}
+                  color={COLORS.skinDark}
+                />
 
-                {angry && (
+                <Tube points={mouth} radius={0.018} color="#713c3a" />
+
+                {expression === 'angry' && (
                   <>
-                    <Tube points={[[-0.57, 0.65, 0.89], [-0.42, 0.59, 0.90], [-0.25, 0.63, 0.89]]} radius={0.035} color={MAT.hair} />
-                    <Tube points={[[0.57, 0.65, 0.89], [0.42, 0.59, 0.90], [0.25, 0.63, 0.89]]} radius={0.035} color={MAT.hair} />
+                    <Tube
+                      points={[[-0.4, 0.2, 0.73], [-0.25, 0.14, 0.77], [-0.12, 0.2, 0.73]]}
+                      radius={0.025}
+                      color={COLORS.hair}
+                    />
+                    <Tube
+                      points={[[0.12, 0.2, 0.73], [0.25, 0.14, 0.77], [0.4, 0.2, 0.73]]}
+                      radius={0.025}
+                      color={COLORS.hair}
+                    />
                   </>
                 )}
 
-                {sad && (
+                {expression === 'sad' && (
                   <>
-                    <Tube points={[[-0.58, 0.62, 0.89], [-0.42, 0.70, 0.90], [-0.25, 0.67, 0.89]]} radius={0.03} color={MAT.hair} />
-                    <Tube points={[[0.58, 0.62, 0.89], [0.42, 0.70, 0.90], [0.25, 0.67, 0.89]]} radius={0.03} color={MAT.hair} />
-                  </>
-                )}
-
-                {surprised ? (
-                  <Organic position={[0, -0.40, 0.91]} scale={[0.11, 0.15, 0.04]} color="#783b42" />
-                ) : (
-                  <Tube
-                    points={
-                      happy
-                        ? [[-0.18, -0.36, 0.94], [0, -0.49, 0.96], [0.18, -0.36, 0.94]]
-                        : sad
-                        ? [[-0.17, -0.47, 0.94], [0, -0.35, 0.96], [0.17, -0.47, 0.94]]
-                        : [[-0.12, -0.42, 0.95], [0, -0.44, 0.96], [0.12, -0.42, 0.95]]
-                    }
-                    radius={0.025}
-                    color="#8f4a4c"
-                  />
-                )}
-
-                {expression === 'crying' && (
-                  <>
-                    <Organic position={[-0.40, 0.02, 0.91]} scale={[0.045, 0.16, 0.03]} color="#80cce9" />
-                    <Organic position={[0.40, 0.02, 0.91]} scale={[0.045, 0.16, 0.03]} color="#80cce9" />
+                    <Organic
+                      position={[-0.28, -0.18, 0.76]}
+                      scale={[0.035, 0.07, 0.025]}
+                      color="#83c8e8"
+                    />
+                    <Organic
+                      position={[0.28, -0.18, 0.76]}
+                      scale={[0.035, 0.07, 0.025]}
+                      color="#83c8e8"
+                    />
                   </>
                 )}
               </group>
@@ -251,63 +308,160 @@ jobs:
 
           function Character() {
             const frame = useCurrentFrame();
-            const expressionIndex = Math.floor(frame / 39) % 6;
-            const expressions = ['neutral', 'happy', 'sad', 'angry', 'surprised', 'crying'];
+            const {fps} = useVideoConfig();
 
-            const rotation = (frame / 150) * Math.PI * 2;
-            const bob = Math.sin(frame / 10) * 0.025;
+            const rotation = (frame / (fps * 5)) * Math.PI * 2;
+            const bob = Math.sin((frame / fps) * Math.PI * 2) * 0.035;
+            const expressions = [
+              'neutral',
+              'happy',
+              'surprised',
+              'sad',
+              'angry',
+              'crying'
+            ];
+            const expression = expressions[Math.floor(frame / 25) % expressions.length];
 
             return (
               <group rotation={[0, rotation, 0]} position={[0, bob, 0]}>
-                {/* LEGS */}
-                <Organic position={[-0.31, -1.95, 0]} scale={[0.22, 0.66, 0.24]} color={MAT.pants} />
-                <Organic position={[0.31, -1.95, 0]} scale={[0.22, 0.66, 0.24]} color={MAT.pants} />
+                {/* Legs */}
+                <Organic
+                  position={[-0.25, -1.05, 0]}
+                  scale={[0.19, 0.52, 0.2]}
+                  color={COLORS.pants}
+                />
+                <Organic
+                  position={[0.25, -1.05, 0]}
+                  scale={[0.19, 0.52, 0.2]}
+                  color={COLORS.pants}
+                />
 
-                {/* SHOE CUFFS */}
-                <Organic position={[-0.31, -2.47, 0.02]} scale={[0.23, 0.11, 0.25]} color="#214b82" />
-                <Organic position={[0.31, -2.47, 0.02]} scale={[0.23, 0.11, 0.25]} color="#214b82" />
+                {/* Shoes */}
+                <RoundedBox
+                  args={[0.48, 0.22, 0.55]}
+                  radius={0.09}
+                  smoothness={4}
+                  position={[-0.28, -1.53, 0.1]}
+                  castShadow
+                >
+                  <meshStandardMaterial color={COLORS.shoes} roughness={0.85} />
+                </RoundedBox>
+                <RoundedBox
+                  args={[0.48, 0.22, 0.55]}
+                  radius={0.09}
+                  smoothness={4}
+                  position={[0.28, -1.53, 0.1]}
+                  castShadow
+                >
+                  <meshStandardMaterial color={COLORS.shoes} roughness={0.85} />
+                </RoundedBox>
+                <Organic
+                  position={[-0.28, -1.64, 0.12]}
+                  scale={[0.25, 0.055, 0.29]}
+                  color={COLORS.sole}
+                />
+                <Organic
+                  position={[0.28, -1.64, 0.12]}
+                  scale={[0.25, 0.055, 0.29]}
+                  color={COLORS.sole}
+                />
 
-                {/* SHOES */}
-                <Organic position={[-0.37, -2.68, 0.13]} scale={[0.34, 0.19, 0.43]} color={MAT.shoePink} />
-                <Organic position={[0.37, -2.68, 0.13]} scale={[0.34, 0.19, 0.43]} color={MAT.shoeYellow} />
-                <Organic position={[-0.37, -2.82, 0.13]} scale={[0.31, 0.045, 0.40]} color={MAT.sole} />
-                <Organic position={[0.37, -2.82, 0.13]} scale={[0.31, 0.045, 0.40]} color={MAT.sole} />
+                {/* Body */}
+                <RoundedBox
+                  args={[0.95, 1.0, 0.52]}
+                  radius={0.2}
+                  smoothness={6}
+                  position={[0, -0.18, 0]}
+                  castShadow
+                >
+                  <meshStandardMaterial color={COLORS.jacket} roughness={0.88} />
+                </RoundedBox>
 
-                {/* JACKET BODY */}
-                <Organic position={[0, -1.24, 0]} scale={[0.76, 0.76, 0.43]} color={MAT.jacket} deform={0.15} />
+                <RoundedBox
+                  args={[0.43, 0.82, 0.055]}
+                  radius={0.08}
+                  smoothness={4}
+                  position={[0, -0.19, 0.28]}
+                >
+                  <meshStandardMaterial color={COLORS.shirt} roughness={0.9} />
+                </RoundedBox>
 
-                {/* SHIRT */}
-                <Organic position={[0, -1.20, 0.38]} scale={[0.34, 0.53, 0.09]} color={MAT.shirt} />
+                {/* Jacket details */}
+                <Tube
+                  points={[[0, 0.28, 0.3], [-0.12, 0.08, 0.32], [-0.2, -0.05, 0.3]]}
+                  radius={0.035}
+                  color={COLORS.jacketDark}
+                />
+                <Tube
+                  points={[[0, 0.28, 0.3], [0.12, 0.08, 0.32], [0.2, -0.05, 0.3]]}
+                  radius={0.035}
+                  color={COLORS.jacketDark}
+                />
 
-                {/* JACKET COLLAR */}
-                <Tube points={[[-0.24, -0.65, 0.44], [0, -0.83, 0.50], [0.24, -0.65, 0.44]]} radius={0.055} color={MAT.jacketDark} />
+                {/* Arms */}
+                <Tube
+                  points={[
+                    [-0.48, 0.18, 0],
+                    [-0.75, -0.05, 0.03],
+                    [-0.85, -0.48, 0.1]
+                  ]}
+                  radius={0.14}
+                  color={COLORS.jacket}
+                />
+                <Tube
+                  points={[
+                    [0.48, 0.18, 0],
+                    [0.75, -0.05, 0.03],
+                    [0.85, -0.48, 0.1]
+                  ]}
+                  radius={0.14}
+                  color={COLORS.jacket}
+                />
 
-                {/* JACKET SEAM */}
-                <Tube points={[[0, -0.75, 0.46], [0, -1.15, 0.49], [0, -1.65, 0.37]]} radius={0.018} color="#b5d0c8" />
+                <Organic
+                  position={[-0.85, -0.53, 0.1]}
+                  scale={[0.14, 0.14, 0.14]}
+                  color={COLORS.skin}
+                />
+                <Organic
+                  position={[0.85, -0.53, 0.1]}
+                  scale={[0.14, 0.14, 0.14]}
+                  color={COLORS.skin}
+                />
 
-                {/* ARMS */}
-                <Tube points={[[-0.58, -0.78, 0], [-0.94, -0.92, 0], [-1.28, -1.10, 0]]} radius={0.19} color={MAT.jacket} />
-                <Tube points={[[0.58, -0.78, 0], [0.94, -0.92, 0], [1.28, -1.10, 0]]} radius={0.19} color={MAT.jacket} />
+                {/* Neck */}
+                <Organic
+                  position={[0, 0.43, 0]}
+                  scale={[0.2, 0.22, 0.2]}
+                  color={COLORS.skin}
+                />
 
-                <Organic position={[-1.31, -1.12, 0]} scale={[0.17, 0.18, 0.17]} color={MAT.skin} />
-                <Organic position={[1.31, -1.12, 0]} scale={[0.17, 0.18, 0.17]} color={MAT.skin} />
+                {/* Head */}
+                <Organic
+                  position={[0, 1.0, 0]}
+                  scale={[0.88, 0.88, 0.78]}
+                  color={COLORS.skin}
+                  deform={0.015}
+                />
 
-                {/* NECK */}
-                <Organic position={[0, -0.48, 0.02]} scale={[0.22, 0.25, 0.20]} color={MAT.skin} />
+                {/* Ears */}
+                <Organic
+                  position={[-0.84, 0.95, 0]}
+                  scale={[0.16, 0.22, 0.14]}
+                  color={COLORS.skin}
+                />
+                <Organic
+                  position={[0.84, 0.95, 0]}
+                  scale={[0.16, 0.22, 0.14]}
+                  color={COLORS.skin}
+                />
 
-                {/* HEAD */}
-                <Organic position={[0, 0.24, 0.08]} scale={[1.02, 1.12, 0.83]} color={MAT.skin} deform={0.25} />
-
-                {/* EARS */}
-                <Organic position={[-0.98, 0.15, 0.05]} scale={[0.18, 0.25, 0.17]} color={MAT.skin} />
-                <Organic position={[0.98, 0.15, 0.05]} scale={[0.18, 0.25, 0.17]} color={MAT.skin} />
-
-                {/* HAIR */}
+                {/* Hair */}
                 <HairCap />
                 <HairLocks />
 
-                {/* FACE */}
-                <Face expression={expressions[expressionIndex]} />
+                {/* Face */}
+                <Face expression={expression} />
               </group>
             );
           }
@@ -315,12 +469,23 @@ jobs:
           function Scene() {
             return (
               <>
-                <color attach="background" args={['#e8e3dc']} />
-                <ambientLight intensity={1.2} />
-                <directionalLight position={[4, 7, 6]} intensity={2.5} castShadow />
-                <directionalLight position={[-5, 3, -4]} intensity={1.0} />
-                <Environment preset="studio" />
+                <color attach="background" args={['#f5e8df']} />
+                <ambientLight intensity={1.3} />
+                <directionalLight
+                  position={[4, 7, 6]}
+                  intensity={2.2}
+                  castShadow
+                />
+                <pointLight position={[-4, 2, 3]} intensity={0.8} />
                 <Character />
+                <mesh
+                  rotation={[-Math.PI / 2, 0, 0]}
+                  position={[0, -1.78, 0]}
+                  receiveShadow
+                >
+                  <planeGeometry args={[200, 200]} />
+                  <meshStandardMaterial color="#eadbd1" roughness={1} />
+                </mesh>
               </>
             );
           }
@@ -330,23 +495,28 @@ jobs:
               <ThreeCanvas
                 width={720}
                 height={1280}
-                camera={{position: [0, 0, 8.5], fov: 34}}
+                camera={{
+                  position: [0, 0, 7.8],
+                  fov: 35
+                }}
               >
                 <Scene />
               </ThreeCanvas>
             );
           }
 
-          const RemotionRoot = () => (
-            <Composition
-              id="Character"
-              component={Video}
-              durationInFrames={150}
-              fps={30}
-              width={720}
-              height={1280}
-            />
-          );
+          function RemotionRoot() {
+            return (
+              <Composition
+                id="Character"
+                component={Video}
+                durationInFrames={150}
+                fps={30}
+                width={720}
+                height={1280}
+              />
+            );
+          }
 
           registerRoot(RemotionRoot);
           EOF
@@ -355,7 +525,7 @@ jobs:
         working-directory: project
         run: npm install
 
-      - name: Render preview
+      - name: Render 3D character
         working-directory: project
         run: |
           mkdir -p out
@@ -365,7 +535,7 @@ jobs:
             --concurrency=1 \
             --gl=swangle
 
-      - name: Upload video
+      - name: Upload rendered video
         uses: actions/upload-artifact@v4
         with:
           name: chibi-360-preview
